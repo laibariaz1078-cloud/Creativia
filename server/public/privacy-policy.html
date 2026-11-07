@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="legal-version" content="{{LEGAL_VERSION}}">
+    <title>Privacy Policy | Custom App Studio</title>
+    <link rel="stylesheet" href="/legal-assets/legal.css">
+  </head>
+  <body>
+    <main>
+      <h1>Privacy Policy</h1>
+      <p>Custom App Studio · Version {{LEGAL_VERSION}} · Effective {{LEGAL_EFFECTIVE_DATE}}</p>
+      <p class="notice">Draft for product information. Before public release, the operator must confirm its legal identity, jurisdiction, support contact, deployment providers, and retention practices, and obtain jurisdiction-specific legal review.</p>
+
+      <h2>Information stored on your device</h2>
+      <p>Designs, text, layout, colors, and local image references are stored on your device in the existing <code>cas.designs.v1</code> store. The account API does not upload designs or selected photos. Profile details used for autofill, selected profile photos, chosen media, exported files, settings, and guest download counts are also kept in app storage. The sign-in access token is stored using the device SecureStore facility.</p>
+      <p>Selected images are copied into the app document directory for local use. Local data may be lost if you uninstall the app, clear app data, or separately confirm Clear all local data in Settings. Account deletion does not remove local designs or media.</p>
+
+      <h2>Information processed by the account service</h2>
+      <p>Registration processes your name, email address, and a password hash. You may also provide a phone number or job title when updating your profile. Passwords are not stored as plain text. The service stores hashed refresh-token records and signed-in download-usage records, including request identifiers and reservation/completion status and timestamps, to manage sessions and the free download limit.</p>
+      <p>The backend data model supports subscription status and period records. Checkout and Pro purchases are disabled in this version; the app does not collect payment-card details or initiate a purchase. The service records the Privacy Policy and Terms version explicitly accepted at registration and the server-recorded acceptance time.</p>
+
+      <h2>Use and transmission</h2>
+      <p>Account and profile information is sent to the configured account API for registration, sign-in, profile management, quota enforcement, and account deletion. Production app configuration requires an HTTPS API URL. The deployed API host and its infrastructure providers depend on deployment and are not identified in this app configuration.</p>
+      <p>The Android image picker lets you choose media. The selected file is copied to app storage and is not sent to the account API. No advertising or analytics integration was identified in the application code inspected for this policy. The operating system, network operator, API host, database host, and deployment-level providers may process information under their own terms; their identities and retention practices require confirmation by the service operator.</p>
+
+      <h2>Retention and deletion</h2>
+      <p>Local designs and files remain until you remove them, clear app data, uninstall the app, or use the separate Clear all local data action in Settings. Account deletion removes the account and its associated refresh-token, download-usage, and subscription records from the application database in a database transaction. It does not clear local designs, media, profile files, or exports.</p>
+      <p>Completed server-side download records have no automatic expiry in the current data model. Database backups, infrastructure logs, and legal retention duties are controlled by deployment and applicable law; their retention periods have not been verified. Deletion from live database records does not establish immediate removal from backups.</p>
+
+      <h2>Your choices and requests</h2>
+      <p>You can review or update account profile details in Profile, request account deletion from Profile or Settings, and separately clear local data in Settings after reviewing its warning. Contact Us can submit a support request when the operator has configured server-side email. The reply address and message are sent to the configured server and forwarded to its support mailbox. The app does not save support messages in its local design store or account database, but the operator and email providers may process or retain them under their own practices. Do not send passwords or payment credentials.</p>
+
+      <h2>Security and limitations</h2>
+      <p>The implementation hashes passwords and refresh tokens, stores the app access token using the platform SecureStore facility, and uses short-lived access tokens. These measures do not guarantee security in every circumstance. Encryption at rest for the deployed database, backup security, hosting controls, and security certifications have not been verified and are not promised here. Account deletion requires a valid signed-in session and the current account password.</p>
+
+      <h2>Contact and policy details</h2>
+      <p>This draft does not identify a legal entity, jurisdiction, or verified postal/email contact. Confirm those details and the deployment-specific data processors before publication. Read the <a href="/terms">Terms &amp; Conditions</a>.</p>
+    </main>
+  </body>
+</html>

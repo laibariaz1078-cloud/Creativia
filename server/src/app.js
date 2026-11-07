@@ -1,0 +1,47 @@
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const express = require('express');
+const helmet = require('helmet');
+const authRoutes = require('./routes/authRoutes');
+const healthRoutes = require('./routes/healthRoutes');
+const userRoutes = require('./routes/userRoutes');
+const subscriptionRoutes = require('./routes/subscriptionRoutes');
+const supportRoutes = require('./routes/supportRoutes');
+const legalRoutes = require('./routes/legalRoutes');
+const errorHandler = require('./middleware/errorHandler');
+const notFound = require('./middleware/notFound');
+
+const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const app = express();
+
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({
+  credentials: true,
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+
+    const error = new Error('Origin is not allowed by CORS.');
+    error.status = 403;
+    callback(error);
+  },
+}));
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/support', supportRoutes);
+app.use('/', legalRoutes);
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;

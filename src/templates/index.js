@@ -7,7 +7,7 @@ export const shp = (x, y, w, h, bg, o = {}) => ({ id: uid(), type: 'shape', x, y
 export const img = (x, y, w, h, o = {}) => ({ id: uid(), type: 'image', x, y, w, h, uri: null, radius: 0, borderWidth: 0, borderColor: '#ffffff', shadow: false, ...base, ...o });
 
 export const APPS = [
-  { key: 'resume', title: 'Resume Builder', icon: 'document-text', color: '#5B5BD6', desc: 'ATS-friendly resumes, export as PDF (A4 / Letter)' },
+  { key: 'resume', title: 'Resume Builder', icon: 'document-text', color: '#5B5BD6', desc: 'Professional resumes, export as PDF (A4 / Letter)' },
   { key: 'card', title: 'Business Card Maker', icon: 'card', color: '#0F766E', desc: 'Professional cards, export as PNG / JPEG' },
   { key: 'invite', title: 'Invitations & Greetings', icon: 'gift', color: '#DB2777', desc: 'Wedding, Nikkah, Eid, birthday and more' },
 ];
@@ -182,7 +182,7 @@ const inviteLayouts = [
   ] },
 ];
 
-const resumeNames = ['Professional', 'Modern', 'Minimal', 'Corporate', 'Creative', 'Academic', 'Executive', 'Technical', 'Fresher', 'Two-column', 'Single-column', 'Colorful', 'Monochrome', 'Editorial', 'Classic', 'Contemporary', 'Portfolio', 'Clean', 'Bold', 'ATS-friendly'];
+const resumeNames = ['Professional', 'Modern', 'Minimal', 'Corporate', 'Creative', 'Academic', 'Executive', 'Technical', 'Fresher', 'Two-column', 'Single-column', 'Colorful', 'Monochrome', 'Editorial', 'Classic', 'Contemporary', 'Portfolio', 'Clean', 'Bold', 'Structured'];
 const cardNames = ['Minimalist', 'Corporate', 'Luxury', 'Creative', 'Elegant', 'Colorful', 'Tech', 'Photography', 'Modern', 'Classic', 'Studio', 'Executive', 'Artisan', 'Monogram', 'Founder', 'Consultant', 'Architect', 'Designer', 'Editorial', 'Signature'];
 function variantElements(elements, variant, kind, width, height, primary, secondary) {
   if (variant === 0) return elements;
@@ -229,7 +229,7 @@ export const TEMPLATES = [];
 resumeLayouts.forEach((L, i) => resumePalettes.forEach((P, j) => {
   const variant = j;
   TEMPLATES.push({
-    id: `resume-${i + 1}-${j + 1}`, appType: 'resume', category: resumeNames[i * 4 + j], name: `${resumeNames[i * 4 + j]} ${L.name}`, width: W, height: H,
+    id: `resume-${i + 1}-${j + 1}`, appType: 'resume', category: resumeNames[i * 4 + j], name: `${resumeNames[i * 4 + j]} ${L.name}`, tier: 'free', width: W, height: H,
     background: L.bg(P), palette: { primary: P.pri, secondary: P.sec },
     build: () => variantElements(L.build(P), variant, 'resume', W, H, P.pri, P.sec),
   });
@@ -237,7 +237,7 @@ resumeLayouts.forEach((L, i) => resumePalettes.forEach((P, j) => {
 cardLayouts.forEach((L, i) => cardPalettes.forEach((P, j) => {
   const variant = j;
   TEMPLATES.push({
-    id: `card-${i + 1}-${j + 1}`, appType: 'card', category: cardNames[i * 4 + j], name: `${cardNames[i * 4 + j]} ${L.name}`, width: variant === 1 ? L.h : L.w, height: variant === 1 ? L.w : L.h,
+    id: `card-${i + 1}-${j + 1}`, appType: 'card', category: cardNames[i * 4 + j], name: `${cardNames[i * 4 + j]} ${L.name}`, tier: 'free', width: variant === 1 ? L.h : L.w, height: variant === 1 ? L.w : L.h,
     background: L.bg(P), palette: { primary: P.pri, secondary: P.sec },
     build: () => variantElements(L.build(P), variant, 'card', L.w, L.h, P.pri, P.sec),
   });
@@ -246,7 +246,7 @@ occasions.forEach((O, i) => {
   const L = inviteLayouts[i % 5]; const tc = O.dark ? '#ffffff' : '#222222'; const mc = O.dark ? '#cbd5e1' : '#555555';
   const variant = Math.floor(i / inviteLayouts.length);
   TEMPLATES.push({
-    id: `invite-${i + 1}`, appType: 'invite', category: O.n, name: `${O.n} · ${L.name}`, width: L.w, height: L.h,
+    id: `invite-${i + 1}`, appType: 'invite', category: O.n, name: `${O.n} · ${L.name}`, tier: 'free', width: L.w, height: L.h,
     background: L.solid ? O.a : O.bg, palette: { primary: O.a, secondary: O.bg },
     build: () => variantElements(L.build(O, tc, mc), variant, 'invite', L.w, L.h, O.a, O.bg),
   });
@@ -256,5 +256,5 @@ export const templatesFor = (appType) => TEMPLATES.filter((t) => t.appType === a
 export function createFromTemplate(id) {
   const t = TEMPLATES.find((x) => x.id === id);
   if (!t) throw new Error('This template could not be found.');
-  return { id: 'd' + uid(), name: t.name, appType: t.appType, templateId: t.id, width: t.width, height: t.height, background: { color: t.background, uri: null }, palette: { ...t.palette }, elements: t.build(), createdAt: Date.now(), updatedAt: Date.now() };
+  return { id: 'd' + uid(), name: t.name, appType: t.appType, templateId: t.id, templateTier: t.tier, width: t.width, height: t.height, background: { color: t.background, uri: null }, palette: { ...t.palette }, elements: t.build(), createdAt: Date.now(), updatedAt: Date.now() };
 }

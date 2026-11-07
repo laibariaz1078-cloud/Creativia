@@ -1,12 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import { uid } from '../templates';
+const downloadLedger = require('../utils/downloadLedger.cjs');
+const { assertCanSaveDesign, countUniqueDesigns } = require('../utils/designQuota.cjs');
+const { getLocalDataKeysToClear } = require('./privacyAcknowledgement.cjs');
+const { createSerialQueue, persistDesign } = require('./designPersistence.cjs');
 
 const KEY = 'cas.designs.v1';
 const SKEY = 'cas.settings.v1';
 const PKEY = 'cas.profile.v1';
 const EKEY = 'cas.exports.v1';
+const DKEY = 'cas.downloadUsage.v1';
+const PENDING_DOWNLOAD_KEY = 'cas.pendingDownloadConfirmations.v1';
 export const FREE_DESIGN_LIMIT = 5;
+export const FREE_DOWNLOAD_LIMIT = 10;
 export const DEFAULT_SETTINGS = { pageSize: 'a4', imageFormat: 'png' };
 export const DEFAULT_PROFILE = { name: '', email: '', phone: '', jobTitle: '', photoUri: '' };
 
@@ -27,6 +34,7 @@ async function readAll() {
 }
 
 const writeAll = (list) => AsyncStorage.setItem(KEY, JSON.stringify(list));
+const serializeDesignWrite = createSerialQueue();
 
 export async function listDesigns() {
   return (await readAll()).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -36,51 +44,54 @@ export async function getDesign(id) {
   return (await readAll()).find((d) => d.id === id) || null;
 }
 
-export async function saveDesign(design) {
-  const list = await readAll();
-  const existing = list.findIndex((item) => item.id === design.id);
-  if (existing < 0 && list.length >= FREE_DESIGN_LIMIT) {
-    const error = new Error(`The free plan saves up to ${FREE_DESIGN_LIMIT} designs. Delete a saved design to make room.`);
-    error.code = 'DESIGN_LIMIT_REACHED';
-    throw error;
-  }
-  const saved = { ...design, updatedAt: Date.now() };
-  if (existing >= 0) list[existing] = saved;
-  else list.push(saved);
-  await writeAll(list);
-  return saved;
+export async function saveDesign(design, { unlimited = false } = {}) {
+  return serializeDesignWrite(() => persistDesign({
+    design,
+    readAll,
+    writeAll,
+    makeId: () => 'd' + uid(),
+    assertCanCreate: (list, isNew) => assertCanSaveDesign(
+      countUniqueDesigns(list),
+      unlimited,
+      isNew,
+      FREE_DESIGN_LIMIT,
+    ),
+  }));
 }
 
 export async function deleteDesign(id) {
-  await writeAll((await readAll()).filter((design) => design.id !== id));
+  return serializeDesignWrite(async () => {
+    await writeAll((await readAll()).filter((design) => design.id !== id));
+  });
 }
 
 export async function renameDesign(id, name) {
-  const list = await readAll();
-  const design = list.find((item) => item.id === id);
-  if (!design) throw new Error('This design no longer exists.');
-  design.name = name;
-  design.updatedAt = Date.now();
-  await writeAll(list);
+  return serializeDesignWrite(async () => {
+    const list = await readAll();
+    const design = list.find((item) => item.id === id);
+    if (!design) throw new Error('This design no longer exists.');
+    design.name = name;
+    design.updatedAt = Date.now();
+    await writeAll(list);
+  });
 }
 
-export async function duplicateDesign(id) {
-  const list = await readAll();
-  if (list.length >= FREE_DESIGN_LIMIT) {
-    const error = new Error(`The free plan saves up to ${FREE_DESIGN_LIMIT} designs. Delete a saved design to make room.`);
-    error.code = 'DESIGN_LIMIT_REACHED';
-    throw error;
-  }
-  const design = list.find((item) => item.id === id);
-  if (!design) throw new Error('This design no longer exists.');
-  const copy = { ...JSON.parse(JSON.stringify(design)), id: 'd' + uid(), name: design.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() };
-  list.push(copy);
-  await writeAll(list);
-  return copy;
+export async function duplicateDesign(id, { unlimited = false } = {}) {
+  return serializeDesignWrite(async () => {
+    const list = await readAll();
+    const design = list.find((item) => item.id === id);
+    if (!design) throw new Error('This design no longer exists.');
+    assertCanSaveDesign(countUniqueDesigns(list), unlimited, true, FREE_DESIGN_LIMIT);
+    const copyableDesign = JSON.parse(JSON.stringify(design));
+    const copy = { ...copyableDesign, id: 'd' + uid(), name: design.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() };
+    list.push(copy);
+    await writeAll(list);
+    return copy;
+  });
 }
 
 export async function clearDesigns() {
-  await AsyncStorage.removeItem(KEY);
+  return serializeDesignWrite(() => AsyncStorage.removeItem(KEY));
 }
 
 export async function getSettings() {
@@ -112,6 +123,64 @@ export async function recordExport() {
   await AsyncStorage.setItem(EKEY, JSON.stringify(count + 1));
 }
 
+let downloadQueue = Promise.resolve();
+function serializeDownloadUpdate(callback) {
+  const result = downloadQueue.then(callback, callback);
+  downloadQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function readDownloadLedger() {
+  const ledger = await readJson(DKEY, { completed: {}, reservations: {} });
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)
+      || !ledger.completed || typeof ledger.completed !== 'object'
+      || !ledger.reservations || typeof ledger.reservations !== 'object') {
+    throw new Error('Local download usage data is invalid.');
+  }
+  return ledger;
+}
+
+export async function getLocalDownloadUsage(now = new Date()) {
+  return serializeDownloadUpdate(async () => downloadLedger.getUsage(await readDownloadLedger(), now, FREE_DOWNLOAD_LIMIT));
+}
+
+export async function reserveLocalDownload(requestId, now = new Date()) {
+  return serializeDownloadUpdate(async () => {
+    const ledger = await readDownloadLedger();
+    const { ledger: next, result } = downloadLedger.reserve(ledger, requestId, now, FREE_DOWNLOAD_LIMIT);
+    if (next !== ledger) await AsyncStorage.setItem(DKEY, JSON.stringify(next));
+    return result;
+  });
+}
+
+export async function finishLocalDownload(requestId, succeeded, now = new Date()) {
+  return serializeDownloadUpdate(async () => {
+    const ledger = await readDownloadLedger();
+    const { ledger: next, result } = downloadLedger.finish(ledger, requestId, succeeded, now);
+    if (next !== ledger) await AsyncStorage.setItem(DKEY, JSON.stringify(next));
+    return result;
+  });
+}
+
+export async function savePendingDownloadConfirmation(userId, requestId, file) {
+  const pending = await readJson(PENDING_DOWNLOAD_KEY, []);
+  const next = pending.filter((entry) => entry.requestId !== requestId);
+  next.push({ userId, requestId, file, createdAt: Date.now() });
+  await AsyncStorage.setItem(PENDING_DOWNLOAD_KEY, JSON.stringify(next));
+}
+
+export async function getPendingDownloadConfirmations(userId) {
+  const pending = await readJson(PENDING_DOWNLOAD_KEY, []);
+  return pending.filter((entry) => entry.userId === userId);
+}
+
+export async function removePendingDownloadConfirmation(userId, requestId) {
+  const pending = await readJson(PENDING_DOWNLOAD_KEY, []);
+  await AsyncStorage.setItem(PENDING_DOWNLOAD_KEY, JSON.stringify(
+    pending.filter((entry) => entry.userId !== userId || entry.requestId !== requestId),
+  ));
+}
+
 export async function getStorageUsage() {
   const keys = await AsyncStorage.getAllKeys();
   const values = await AsyncStorage.multiGet(keys);
@@ -134,6 +203,6 @@ export async function getStorageUsage() {
 
 export async function clearLocalData() {
   const keys = await AsyncStorage.getAllKeys();
-  const appKeys = keys.filter((key) => key.startsWith('cas.'));
+  const appKeys = getLocalDataKeysToClear(keys);
   if (appKeys.length) await AsyncStorage.multiRemove(appKeys);
 }

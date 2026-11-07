@@ -1,46 +1,134 @@
-import { useState, useRef, useCallback } from 'react';
+import { useCallback, useReducer, useRef } from 'react';
 import { uid, createFromTemplate } from '../templates';
+const { canRedo, canUndo, reduceEditorState } = require('./editorState.cjs');
 
-const MAX = 50;
-// Undo/redo history + live (non-history) updates for dragging. One history entry per drag/resize gesture.
+function patchElement(design, id, patch) {
+  const index = design.elements.findIndex((element) => element.id === id);
+  if (index < 0) return design;
+  const elements = [...design.elements];
+  elements[index] = { ...elements[index], ...patch };
+  return { ...design, elements };
+}
+
 export function useEditorState() {
-  const [h, setH] = useState(null);
-  const present = useRef(null); present.current = h ? h.present : null;
-  const snap = useRef(null);
+  const [, render] = useReducer((version) => version + 1, 0);
+  const latest = useRef(null);
 
-  const init = useCallback((d) => setH({ past: [], present: d, future: [] }), []);
-  const commit = useCallback((fn) => setH((s) => ({ past: [...s.past.slice(-MAX), s.present], present: fn(s.present), future: [] })), []);
-  const mapEl = (id, patch) => (d) => ({ ...d, elements: d.elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
-  const patchEl = useCallback((id, patch) => commit(mapEl(id, patch)), [commit]);
-  const live = useCallback((id, patch) => setH((s) => ({ ...s, present: mapEl(id, patch)(s.present) })), []);
-  const begin = useCallback(() => { snap.current = present.current; }, []);
-  const end = useCallback(() => setH((s) => (snap.current && s.present !== snap.current ? { past: [...s.past.slice(-MAX), snap.current], present: s.present, future: [] } : s)), []);
-  const undo = useCallback(() => setH((s) => (s.past.length ? { past: s.past.slice(0, -1), present: s.past[s.past.length - 1], future: [s.present, ...s.future] } : s)), []);
-  const redo = useCallback(() => setH((s) => (s.future.length ? { past: [...s.past, s.present], present: s.future[0], future: s.future.slice(1) } : s)), []);
+  const getCurrentDesign = useCallback(() => latest.current?.present || null, []);
+  const send = useCallback((action) => {
+    const next = reduceEditorState(latest.current, action);
+    if (next !== latest.current) {
+      latest.current = next;
+      render();
+    }
+    return latest.current;
+  }, [render]);
 
-  const addElement = useCallback((el) => commit((d) => ({ ...d, elements: [...d.elements, el] })), [commit]);
-  const removeElement = useCallback((id) => commit((d) => ({ ...d, elements: d.elements.filter((e) => e.id !== id) })), [commit]);
+  const init = useCallback((design) => send({ type: 'init', design }), [send]);
+  const commit = useCallback((update) => send({ type: 'commit', update }), [send]);
+  const live = useCallback((id, patch) => send({
+    type: 'live',
+    update: (design) => patchElement(design, id, patch),
+  }), [send]);
+  const begin = useCallback(() => send({ type: 'begin' }), [send]);
+  const end = useCallback(() => send({ type: 'end' }), [send]);
+  const undo = useCallback(() => send({ type: 'undo' }), [send]);
+  const redo = useCallback(() => send({ type: 'redo' }), [send]);
+
+  const patchEl = useCallback((id, patch) => commit((design) => patchElement(design, id, patch)), [commit]);
+  const addElement = useCallback((element) => commit((design) => ({
+    ...design,
+    elements: [...design.elements, element],
+  })), [commit]);
+  const removeElement = useCallback((id) => commit((design) => ({
+    ...design,
+    elements: design.elements.filter((element) => element.id !== id),
+  })), [commit]);
   const duplicate = useCallback((id) => {
-    const nid = 'e' + uid();
-    commit((d) => { const e = d.elements.find((x) => x.id === id); return e ? { ...d, elements: [...d.elements, { ...e, id: nid, x: e.x + 14, y: e.y + 14 }] } : d; });
-    return nid;
+    const newId = 'e' + uid();
+    commit((design) => {
+      const element = design.elements.find((item) => item.id === id);
+      return element
+        ? { ...design, elements: [...design.elements, { ...element, id: newId, x: element.x + 14, y: element.y + 14 }] }
+        : design;
+    });
+    return newId;
   }, [commit]);
-  const reorder = useCallback((id, mode) => commit((d) => {
-    const a = [...d.elements]; const i = a.findIndex((e) => e.id === id); if (i < 0) return d;
-    const [e] = a.splice(i, 1);
-    const j = mode === 'front' ? a.length : mode === 'back' ? 0 : mode === 'up' ? Math.min(a.length, i + 1) : Math.max(0, i - 1);
-    a.splice(j, 0, e); return { ...d, elements: a };
+  const reorder = useCallback((id, mode) => commit((design) => {
+    const elements = [...design.elements];
+    const index = elements.findIndex((element) => element.id === id);
+    if (index < 0) return design;
+    const [element] = elements.splice(index, 1);
+    const destination = mode === 'front'
+      ? elements.length
+      : mode === 'back'
+        ? 0
+        : mode === 'up'
+          ? Math.min(elements.length, index + 1)
+          : Math.max(0, index - 1);
+    elements.splice(destination, 0, element);
+    return { ...design, elements };
   }), [commit]);
-  const patchDesign = useCallback((patch) => commit((d) => ({ ...d, ...patch })), [commit]);
-  const patchBackground = useCallback((patch) => commit((d) => ({ ...d, background: { ...d.background, ...patch } })), [commit]);
-  // Recolors every element/background that used the template's primary or secondary color.
-  const setThemeColor = useCallback((key, color) => commit((d) => {
-    const old = d.palette[key]; const same = (c) => typeof c === 'string' && c.toLowerCase() === old.toLowerCase();
-    return { ...d, palette: { ...d.palette, [key]: color }, background: same(d.background.color) ? { ...d.background, color } : d.background,
-      elements: d.elements.map((e) => ({ ...e, color: same(e.color) ? color : e.color, bg: same(e.bg) ? color : e.bg, borderColor: same(e.borderColor) ? color : e.borderColor })) };
+  const patchDesign = useCallback((patch) => commit((design) => ({ ...design, ...patch })), [commit]);
+  const patchBackground = useCallback((patch) => commit((design) => ({
+    ...design,
+    background: { ...design.background, ...patch },
+  })), [commit]);
+  const setThemeColor = useCallback((key, color) => commit((design) => {
+    const palette = design.palette || {};
+    const background = design.background || {};
+    const old = palette[key];
+    const matchesOldColor = (value) => typeof old === 'string'
+      && typeof value === 'string'
+      && value.toLowerCase() === old.toLowerCase();
+    return {
+      ...design,
+      palette: { ...palette, [key]: color },
+      background: matchesOldColor(background.color)
+        ? { ...background, color }
+        : background,
+      elements: design.elements.map((element) => ({
+        ...element,
+        color: matchesOldColor(element.color) ? color : element.color,
+        bg: matchesOldColor(element.bg) ? color : element.bg,
+        borderColor: matchesOldColor(element.borderColor) ? color : element.borderColor,
+      })),
+    };
   }), [commit]);
-  const resetToTemplate = useCallback(() => commit((d) => { const t = createFromTemplate(d.templateId); return { ...t, id: d.id, name: d.name, createdAt: d.createdAt }; }), [commit]);
+  const resetToTemplate = useCallback(() => {
+    const design = latest.current?.present;
+    if (!design) return;
+    const template = createFromTemplate(design.templateId);
+    commit((current) => ({
+      ...current,
+      ...template,
+      id: current.id,
+      name: current.name,
+      createdAt: current.createdAt,
+    }));
+  }, [commit]);
 
-  return { h, design: h ? h.present : null, canUndo: !!h && h.past.length > 0, canRedo: !!h && h.future.length > 0,
-    init, patchEl, live, begin, end, undo, redo, addElement, removeElement, duplicate, reorder, patchDesign, patchBackground, setThemeColor, resetToTemplate };
+  const state = latest.current;
+  return {
+    h: state,
+    design: state?.present || null,
+    getCurrentDesign,
+    canUndo: canUndo(state),
+    canRedo: canRedo(state),
+    init,
+    patchEl,
+    live,
+    begin,
+    end,
+    undo,
+    redo,
+    addElement,
+    removeElement,
+    duplicate,
+    reorder,
+    patchDesign,
+    patchBackground,
+    setThemeColor,
+    resetToTemplate,
+  };
 }

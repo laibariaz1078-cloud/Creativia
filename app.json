@@ -1,10 +1,17 @@
 {
   "expo": {
-    "name": "CustomApp Studio",
+    "name": "CustomStudio App",
     "slug": "customapp-studio",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/branding/app-icon.png",
+    "splash": {
+      "image": "./assets/branding/brand-mark.png",
+      "imageWidth": 240,
+      "resizeMode": "contain",
+      "backgroundColor": "#24324A"
+    },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -13,17 +20,29 @@
     },
     "android": {
       "package": "com.customapp.studio",
-      "permissions": []
+      "permissions": [],
+      "softwareKeyboardLayoutMode": "pan",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/branding/adaptive-icon-foreground.png",
+        "backgroundColor": "#24324A"
+      }
     },
     "plugins": [
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow CustomApp Studio to access your photos to add them to designs."
+          "photosPermission": "Allow CustomStudio App to access your photos to add them to designs.",
+          "microphonePermission": false
         }
       ],
       "expo-asset",
-      "expo-font"
-    ]
+      "expo-font",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3bfb4707-d937-4281-b870-c53c5399e053"
+      }
+    }
   }
 }

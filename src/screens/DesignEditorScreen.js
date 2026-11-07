@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
-import { View, Text, ScrollView, Modal, TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { View, Text, ScrollView, Modal, TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DesignView } from '../components/DesignView';
 import { Btn, C, Seg } from '../components/ui';
@@ -8,63 +8,189 @@ import { useEditorState } from '../editor/useEditorState';
 import { createFromTemplate, txt, shp, img, uid } from '../templates';
 import { getDesign, getProfile, saveDesign } from '../storage/designs';
 import { pickImage } from '../utils/media';
+import { getSubscriptionEntitlements } from '../api/client';
+import { useToast } from '../components/Toast';
+import { goBackOrNavigate, shouldConfirmEditorExit } from '../navigation/backNavigation';
+const { saveLatestDesignWithFeedback } = require('../storage/designPersistence.cjs');
+const { normalizeElementIds } = require('../editor/elementIdentity.cjs');
 
 const STICKERS = ['⭐', '❤️', '🎉', '🌙', '🌸', '🎈', '💍', '🕌', '✨', '🎂', '🌿', '👑'];
 const RESUME_SECTIONS = ['SUMMARY', 'EDUCATION', 'EXPERIENCE', 'PROJECTS', 'SKILLS', 'CERTIFICATIONS', 'LANGUAGES', 'ACHIEVEMENTS', 'CUSTOM SECTION'];
 
+function EditorHeaderAction({ icon, label, onPress, disabled, primary }) {
+  const { fontScale } = useWindowDimensions();
+  const color = disabled ? '#98A2B3' : primary ? C.accent : C.primary;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.headerAction, primary && styles.saveAction, disabled && styles.disabledAction]}
+    >
+      <Ionicons name={icon} size={18} color={color} />
+      <Text style={[styles.headerActionLabel, { color, lineHeight: Math.ceil(11 * fontScale) }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function EditorTool({ icon, label, onPress, active, danger, accessibilityLabel }) {
+  const { fontScale } = useWindowDimensions();
+  const color = danger ? C.danger : active ? C.accent : C.primary;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || label}
+      accessibilityState={{ selected: !!active }}
+      onPress={onPress}
+      activeOpacity={0.75}
+      style={[styles.toolButton, active && styles.activeToolButton]}
+    >
+      <View style={[styles.toolIcon, active && styles.activeToolIcon, danger && styles.dangerToolIcon]}>
+        <Ionicons name={icon} size={20} color={color} />
+      </View>
+      <Text style={[styles.toolLabel, { color, lineHeight: Math.ceil(12 * fontScale) }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function DesignEditorScreen({ route, navigation }) {
+  const showToast = useToast();
   const ed = useEditorState();
   const { design } = ed;
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const compactLayout = windowHeight < 700;
   const [sel, setSel] = useState(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [layers, setLayers] = useState(false);
   const [sections, setSections] = useState(false);
   const [stickers, setStickers] = useState(false);
   const [saving, setSaving] = useState(false);
-  const designRef = useRef(null); designRef.current = design;
+  const [entitlements, setEntitlements] = useState(null);
+  const initialDesignRef = useRef(null);
   const allowLeave = useRef(false);
-  const dirty = useRef(false); dirty.current = !!(ed.h && ed.h.past.length);
+  const exitPromptOpen = useRef(false);
+  const savePromise = useRef(null);
+  const persistCurrentRef = useRef(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const p = route.params || {};
-        const d = p.designId ? await getDesign(p.designId) : createFromTemplate(p.templateId);
-        if (!d) {
+        let accountEntitlements = null;
+        try {
+          accountEntitlements = await getSubscriptionEntitlements();
+          if (active) setEntitlements(accountEntitlements);
+        } catch (_error) {
+          accountEntitlements = null;
+        }
+        const loadedDesign = p.designId ? await getDesign(p.designId) : createFromTemplate(p.templateId);
+        if (!loadedDesign) {
           Alert.alert('Not found', 'This design could not be opened.');
-          if (active) navigation.goBack();
+          if (active) goBackOrNavigate(navigation, 'MiniApps');
           return;
         }
-        if (active) ed.init(d);
+        const d = normalizeElementIds(loadedDesign, uid);
+        if (active) {
+          initialDesignRef.current = d;
+          ed.init(d);
+        }
       } catch (error) {
         Alert.alert('Could not open editor', error.message || String(error));
-        if (active) navigation.goBack();
+        if (active) goBackOrNavigate(navigation, 'MiniApps');
       }
     })();
     return () => { active = false; };
-  }, []);
-  useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (allowLeave.current || !dirty.current) return;
-    event.preventDefault();
-    Alert.alert('Discard changes?', 'Your unsaved edits will be lost.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard changes', style: 'destructive', onPress: () => { allowLeave.current = true; navigation.dispatch(event.data.action); } },
-    ]);
-  }), [navigation]);
-
-  const save = async () => {
-    try {
-      setSaving(true);
-      const d = await saveDesign(designRef.current);
-      allowLeave.current = true;
-      navigation.replace('Preview', { designId: d.id });
-    } catch (e) {
-      Alert.alert(e.code === 'DESIGN_LIMIT_REACHED' ? 'Free plan limit reached' : 'Save failed', String(e.message || e));
+  }, [route.params?.designId, route.params?.templateId, route.params?.editorInstanceId, ed.init, navigation]);
+  const persistCurrentDesign = useCallback(() => {
+    if (savePromise.current) return savePromise.current;
+    setSaving(true);
+    const operation = saveLatestDesignWithFeedback({
+      getDesign: ed.getCurrentDesign,
+      persist: (latestDesign) => saveDesign(latestDesign, { unlimited: entitlements?.plan === 'pro' }),
+      notify: showToast,
+    }).then((saved) => {
+      initialDesignRef.current = ed.getCurrentDesign();
+      return saved;
+    });
+    savePromise.current = operation;
+    const releaseSave = () => {
+      if (savePromise.current === operation) savePromise.current = null;
       setSaving(false);
+    };
+    operation.then(releaseSave, releaseSave);
+    return operation;
+  }, [ed.getCurrentDesign, entitlements?.plan, showToast]);
+  persistCurrentRef.current = persistCurrentDesign;
+
+  const save = useCallback(async () => {
+    try {
+      await persistCurrentDesign();
+    } catch {
+      showToast('Unable to save design. Please try again.', 'error');
     }
-  };
-  const leave = () => navigation.goBack();
+  }, [persistCurrentDesign, showToast]);
+  useEffect(() => navigation.addListener('beforeRemove', (event) => {
+    const currentDesign = ed.getCurrentDesign();
+    const dirty = !!(currentDesign && initialDesignRef.current && currentDesign !== initialDesignRef.current);
+    if (!shouldConfirmEditorExit({ allowLeave: allowLeave.current, dirty })) return;
+    event.preventDefault();
+    if (exitPromptOpen.current) return;
+    if (savePromise.current) {
+      showToast('A save is already in progress. Please wait.', 'info');
+      return;
+    }
+
+    exitPromptOpen.current = true;
+    const continueEditing = () => { exitPromptOpen.current = false; };
+    const discard = async () => {
+      try {
+        const initialDesign = initialDesignRef.current;
+        const savedDesign = initialDesign?.id ? await getDesign(initialDesign.id) : null;
+        const restoredDesign = normalizeElementIds(savedDesign || initialDesign, uid);
+        if (restoredDesign) {
+          ed.init(restoredDesign);
+          initialDesignRef.current = restoredDesign;
+        }
+        exitPromptOpen.current = false;
+        allowLeave.current = true;
+        showToast('Changes discarded');
+        navigation.dispatch(event.data.action);
+      } catch (error) {
+        exitPromptOpen.current = false;
+        Alert.alert('Could not discard changes', error.message || String(error));
+      }
+    };
+    Alert.alert('Unsaved changes', 'Save your edits before leaving, discard them, or continue editing.', [
+      { text: 'Continue Editing', style: 'cancel', onPress: () => {
+        continueEditing();
+        showToast('Continuing editing', 'info');
+      } },
+      { text: 'Discard Changes', style: 'destructive', onPress: discard },
+      {
+        text: 'Save and Leave',
+        onPress: async () => {
+          try {
+            await persistCurrentRef.current();
+            exitPromptOpen.current = false;
+            allowLeave.current = true;
+            navigation.dispatch(event.data.action);
+          } catch (error) {
+            exitPromptOpen.current = false;
+            showToast('Unable to save design. Please try again.', 'error');
+          }
+        },
+      },
+    ], { cancelable: true, onDismiss: continueEditing });
+  }), [navigation, ed.getCurrentDesign, showToast]);
+
+  const leave = useCallback(() => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.replace('MiniApps');
+  }, [navigation]);
+  const hasDesign = !!design;
   const deleteElement = (item) => Alert.alert('Delete element?', 'This element will be removed from your design.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => { ed.removeElement(item.id); setSel(null); } },
@@ -79,20 +205,33 @@ export default function DesignEditorScreen({ route, navigation }) {
         <Ionicons name="arrow-back" size={20} color={C.text} /><Text style={{ fontSize: 9, color: C.text }}>Back</Text>
       </TouchableOpacity>
     ), headerRight: () => (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Btn icon="arrow-undo" label="Undo" disabled={!ed.canUndo} onPress={ed.undo} />
-        <Btn icon="arrow-redo" label="Redo" disabled={!ed.canRedo} onPress={ed.redo} />
-        <Btn icon="checkmark-circle" label="Save" disabled={saving || !design} onPress={save} color={C.primary} />
-      </View>) });
-  }, [navigation, ed.canUndo, ed.canRedo, saving, design]);
+      <EditorHeaderAction icon="checkmark" label={saving ? 'Saving' : 'Save'} primary disabled={saving || !hasDesign} onPress={save} />
+    ) });
+  }, [navigation, leave, saving, hasDesign, save]);
 
-  const api = useMemo(() => ({ select: setSel, begin: ed.begin, live: ed.live, end: ed.end }), [ed.begin, ed.live, ed.end]);
+  const selectElement = useCallback((elementId) => setSel(elementId), []);
+  const api = useMemo(() => ({
+    select: selectElement,
+    begin: ed.begin,
+    live: ed.live,
+    end: ed.end,
+  }), [selectElement, ed.begin, ed.live, ed.end]);
   if (!design) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color={C.primary} /></View>;
+
+  const editorActions = {
+    ...ed,
+    duplicate: ed.duplicate,
+    reorder: ed.reorder,
+    patchEl: (elementId, patch) => {
+      return ed.patchEl(elementId, patch);
+    },
+  };
 
   const scale = area.w ? Math.min((area.w - 24) / design.width, (area.h - 24) / design.height) : 0.3;
   const el = design.elements.find((e) => e.id === sel) || null;
   const center = (w, h) => ({ x: Math.round((design.width - w) / 2), y: Math.round((design.height - h) / 2) });
   const add = (e) => { ed.addElement(e); setSel(e.id); };
+  const addSticker = (glyph) => add(txt(glyph, center(60, 60).x, center(60, 60).y, 60, 60, { fontSize: 44, align: 'center' }));
   const choose = async (cb) => { try { const uri = await pickImage(); if (uri) cb(uri); } catch (e) { Alert.alert('Image error', String(e.message || e)); } };
   const resizeCanvas = (nextWidth, nextHeight, swapAxes = false) => {
     const sx = swapAxes ? nextWidth / design.height : nextWidth / design.width;
@@ -110,7 +249,14 @@ export default function DesignEditorScreen({ route, navigation }) {
     try {
       const profile = await getProfile();
       if (!profile.name && !profile.email && !profile.phone && !profile.jobTitle && !profile.photoUri) {
-        Alert.alert('Profile is empty', 'Add your details on the Profile tab before using autofill.');
+        Alert.alert(
+          'Profile details needed',
+          'Add your name or contact details in Profile first, then return here to use Autofill.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Open Profile', onPress: () => navigation.navigate('Profile') },
+          ],
+        );
         return;
       }
       const replacements = [
@@ -139,7 +285,7 @@ export default function DesignEditorScreen({ route, navigation }) {
     groups[item.sectionId].push(item);
     return groups;
   }, {}) : {};
-  const addResumeSection = (name) => {
+  const addLocalResumeSection = (name) => {
     const sectionId = uid();
     const y = Math.max(0, ...design.elements.map((item) => item.y + item.h)) + 12;
     const heading = { ...txt(name, 40, y, design.width - 80, 22, { fontSize: 13, fontWeight: '700', color: design.palette.primary }), sectionId, sectionRole: 'heading' };
@@ -149,6 +295,7 @@ export default function DesignEditorScreen({ route, navigation }) {
     setSel(heading.id);
     setSections(false);
   };
+  const addResumeSection = addLocalResumeSection;
   const removeResumeSection = (sectionId) => Alert.alert('Remove section?', 'The section title, divider and content will be removed.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Remove', style: 'destructive', onPress: () => ed.patchDesign({ elements: design.elements.filter((item) => item.sectionId !== sectionId) }) },
@@ -171,30 +318,45 @@ export default function DesignEditorScreen({ route, navigation }) {
     const title = (heading?.text || '').toUpperCase();
     return title === name || (name === 'SUMMARY' && title === 'PROFILE');
   }));
+  const dockMaxHeight = Math.round(windowHeight * (fontScale > 1.25 ? 0.58 : 0.54));
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E9EBF3' }} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        <View style={{ elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8 }}><DesignView design={design} scale={scale} selectedId={sel} api={api} /></View>
+      <View style={[styles.canvasArea, compactLayout && styles.compactCanvasArea]} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View style={styles.canvasFrame}>
+          <DesignView design={design} scale={scale} selectedId={sel} api={api} />
+        </View>
       </View>
-      <View style={{ height: 270, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingTop: 8 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
-          <Btn icon="text" label="Add Text" onPress={() => add(txt('New text', center(180, 40).x, center(180, 40).y, 180, 40, { fontSize: 22 }))} />
-          <Btn icon="image" label="Add Image" onPress={() => choose((uri) => { const e = img(center(120, 120).x, center(120, 120).y, 120, 120, { uri }); add(e); })} />
-          <Btn icon="square" label="Add Shape" onPress={() => add(shp(center(120, 80).x, center(120, 80).y, 120, 80, design.palette.primary, { radius: 8 }))} />
-          <Btn icon="ellipse" label="Circle" onPress={() => add(shp(center(90, 90).x, center(90, 90).y, 90, 90, design.palette.secondary, { radius: 45 }))} />
-          <Btn icon="happy-outline" label="Sticker" active={stickers} onPress={() => setStickers(!stickers)} />
-          <Btn icon="layers-outline" label="Layers" onPress={() => setLayers(true)} />
-          <Btn icon="refresh" label="Reset template" color={C.danger} onPress={() => Alert.alert('Reset design?', 'This restores the original template (you can undo).', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => { ed.resetToTemplate(); setSel(null); } }])} />
-          {design.appType === 'resume' ? <Btn icon="list-outline" label="Sections" onPress={() => setSections(true)} /> : null}
-          {design.appType === 'resume' || design.appType === 'card' ? <Btn icon="person-outline" label="Autofill" onPress={autofill} /> : null}
-        </ScrollView>
-        {design.appType === 'card' ? <View style={{ marginTop: 6 }}><Text style={{ color: C.muted, fontSize: 10, marginBottom: 3 }}>CARD ORIENTATION</Text><Seg value={design.width >= design.height ? 'landscape' : 'portrait'} onChange={(value) => { if ((value === 'landscape') !== (design.width >= design.height)) resizeCanvas(design.height, design.width, true); }} options={[{ k: 'landscape', label: 'Landscape' }, { k: 'portrait', label: 'Portrait' }]} /></View> : null}
-        {design.appType === 'invite' ? <View style={{ marginTop: 6 }}><Text style={{ color: C.muted, fontSize: 10, marginBottom: 3 }}>INVITATION SIZE</Text><Seg value={design.width === design.height ? 'square' : design.height > design.width * 1.5 ? 'story' : design.width > design.height ? 'landscape' : 'portrait'} onChange={(value) => { const sizes = { portrait: [360, 500], landscape: [500, 350], square: [400, 400], story: [360, 640] }; resizeCanvas(...sizes[value]); }} options={[{ k: 'portrait', label: 'Portrait' }, { k: 'landscape', label: 'Landscape' }, { k: 'square', label: 'Square' }, { k: 'story', label: 'Story' }]} /></View> : null}
-        {stickers && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 6 }}>{STICKERS.map((sticker, index) => (
-          <Btn key={sticker} icon="happy-outline" label={`Add ${['star', 'heart', 'party', 'moon', 'flower', 'balloon', 'ring', 'mosque', 'sparkle', 'cake', 'leaf', 'crown'][index]} sticker`} onPress={() => add(txt(sticker, center(60, 60).x, center(60, 60).y, 60, 60, { fontSize: 44, align: 'center' }))} />))}</ScrollView>}
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
-          <PropertyPanel el={el} design={design} ed={ed}
+      <View style={[styles.toolPanel, { maxHeight: dockMaxHeight }, compactLayout && styles.compactToolPanel]}>
+        <View style={styles.toolGroup}>
+          <Text style={styles.toolGroupTitle}>ADD ELEMENTS</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.toolRow} contentContainerStyle={styles.toolRowContent}>
+            <EditorTool icon="text-outline" label="Add Text" onPress={() => add(txt('New text', center(180, 40).x, center(180, 40).y, 180, 40, { fontSize: 22 }))} />
+            <EditorTool icon="image-outline" label="Add Image" onPress={() => choose((uri) => { const e = img(center(120, 120).x, center(120, 120).y, 120, 120, { uri }); add(e); })} />
+            <EditorTool icon="square-outline" label="Add Shape" onPress={() => add(shp(center(120, 80).x, center(120, 80).y, 120, 80, design.palette.primary, { radius: 8 }))} />
+            <EditorTool icon="ellipse-outline" label="Circle" onPress={() => add(shp(center(90, 90).x, center(90, 90).y, 90, 90, design.palette.secondary, { radius: 45 }))} />
+            <EditorTool icon="happy-outline" label="Add Sticker" active={stickers} onPress={() => setStickers(!stickers)} />
+          </ScrollView>
+        </View>
+        <View style={styles.toolGroup}>
+          <Text style={styles.toolGroupTitle}>CANVAS & DESIGN</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.toolRow} contentContainerStyle={styles.toolRowContent}>
+            <EditorTool icon="color-palette-outline" label="Background" active={!el} onPress={() => setSel(null)} accessibilityLabel="Show background controls" />
+            <EditorTool icon="layers-outline" label="Layers" onPress={() => setLayers(true)} />
+            <EditorTool icon="refresh-outline" label="Reset" danger onPress={() => Alert.alert('Reset design?', 'This restores the original template (you can undo).', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: () => { ed.resetToTemplate(); setSel(null); } }])} accessibilityLabel="Reset template" />
+            {design.appType === 'resume' ? <EditorTool icon="list-outline" label="Sections" onPress={() => setSections(true)} /> : null}
+            {design.appType === 'resume' || design.appType === 'card' ? <EditorTool icon="person-outline" label="Autofill" onPress={autofill} /> : null}
+          </ScrollView>
+        </View>
+        {design.appType === 'card' ? <View style={styles.formatRow}><Text style={styles.formatLabel}>CARD ORIENTATION</Text><Seg value={design.width >= design.height ? 'landscape' : 'portrait'} onChange={(value) => { if ((value === 'landscape') !== (design.width >= design.height)) resizeCanvas(design.height, design.width, true); }} options={[{ k: 'landscape', label: 'Landscape' }, { k: 'portrait', label: 'Portrait' }]} /></View> : null}
+        {design.appType === 'invite' ? <View style={styles.formatRow}><Text style={styles.formatLabel}>INVITATION SIZE</Text><Seg value={design.width === design.height ? 'square' : design.height > design.width * 1.5 ? 'story' : design.width > design.height ? 'landscape' : 'portrait'} onChange={(value) => { const sizes = { portrait: [360, 500], landscape: [500, 350], square: [400, 400], story: [360, 640] }; resizeCanvas(...sizes[value]); }} options={[{ k: 'portrait', label: 'Portrait' }, { k: 'landscape', label: 'Landscape' }, { k: 'square', label: 'Square' }, { k: 'story', label: 'Story' }]} /></View> : null}
+        {stickers && <View style={styles.stickerPicker}>
+          <Text style={styles.toolGroupTitle}>CHOOSE A STICKER</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stickerRow} contentContainerStyle={styles.toolRowContent}>{STICKERS.map((sticker, index) => (
+            <EditorTool key={sticker} icon="happy-outline" label={['Star', 'Heart', 'Party', 'Moon', 'Flower', 'Balloon', 'Ring', 'Mosque', 'Sparkle', 'Cake', 'Leaf', 'Crown'][index]} onPress={() => addSticker(sticker)} />))}</ScrollView>
+        </View>}
+        <ScrollView style={styles.propertyScroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.propertyContent}>
+          <PropertyPanel el={el} design={design} ed={editorActions}
             onPickImage={() => choose((uri) => ed.patchEl(el.id, { uri }))}
             onPickBg={() => choose((uri) => ed.patchBackground({ uri }))}
             onRemoveBg={() => confirmAction('Remove background image?', 'The background image will be removed from this design.', 'Remove', () => ed.patchBackground({ uri: null }))}
@@ -237,8 +399,8 @@ export default function DesignEditorScreen({ route, navigation }) {
                 <Btn icon={e.type === 'text' ? 'text-outline' : e.type === 'image' ? 'image-outline' : 'square-outline'} label={e.type === 'text' ? (e.text || 'Text').slice(0, 10) : e.type === 'image' ? 'Image' : 'Shape'} onPress={() => { setSel(e.id); setLayers(false); }} />
                 <Btn icon={e.visible ? 'eye' : 'eye-off'} label={e.visible ? 'Hide' : 'Show'} onPress={() => ed.patchEl(e.id, { visible: !e.visible })} />
                 <Btn icon={e.locked ? 'lock-closed' : 'lock-open-outline'} label={e.locked ? 'Unlock' : 'Lock'} onPress={() => ed.patchEl(e.id, { locked: !e.locked })} />
-                <Btn icon="arrow-up" label="Raise" onPress={() => ed.reorder(e.id, 'up')} />
-                <Btn icon="arrow-down" label="Lower" onPress={() => ed.reorder(e.id, 'down')} />
+                <Btn icon="arrow-up" label="Raise" onPress={() => editorActions.reorder(e.id, 'up')} />
+                <Btn icon="arrow-down" label="Lower" onPress={() => editorActions.reorder(e.id, 'down')} />
               </View>))}</ScrollView>
           </View>
         </View>
@@ -247,3 +409,77 @@ export default function DesignEditorScreen({ route, navigation }) {
     </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  headerAction: {
+    minWidth: 42,
+    minHeight: 44,
+    paddingHorizontal: 2,
+    paddingVertical: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  saveAction: { minWidth: 48, backgroundColor: '#F0EFFB' },
+  disabledAction: { opacity: 0.72 },
+  headerActionLabel: { fontSize: 9, lineHeight: 11, fontWeight: '700', marginTop: 1 },
+  canvasArea: {
+    flex: 1.45,
+    minHeight: 128,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.bg,
+    padding: 12,
+  },
+  compactCanvasArea: { padding: 8 },
+  canvasFrame: {
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+    shadowColor: '#172033',
+    shadowOpacity: 0.12,
+    shadowRadius: 7,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  toolPanel: {
+    flex: 1,
+    flexBasis: 0,
+    minHeight: 220,
+    backgroundColor: C.card,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+  },
+  compactToolPanel: { minHeight: 205, paddingHorizontal: 6, paddingTop: 6 },
+  toolGroup: { marginBottom: 5 },
+  toolGroupTitle: { color: C.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1, marginBottom: 3 },
+  toolRow: { flexGrow: 0 },
+  toolRowContent: { alignItems: 'stretch', paddingRight: 4 },
+  toolButton: {
+    minWidth: 68,
+    minHeight: 60,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    marginRight: 6,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeToolButton: { backgroundColor: '#F6F5FD', borderColor: '#C9C8F0' },
+  toolIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
+  activeToolIcon: { backgroundColor: '#E8E7FA' },
+  dangerToolIcon: { backgroundColor: '#FBEDEE' },
+  toolLabel: { maxWidth: 78, textAlign: 'center', fontSize: 10, fontWeight: '600', marginTop: 2 },
+  formatRow: { marginTop: 3, marginBottom: 3 },
+  formatLabel: { color: C.muted, fontSize: 10, marginBottom: 3 },
+  stickerPicker: { marginBottom: 4 },
+  stickerRow: { flexGrow: 0 },
+  propertyScroll: { flex: 1, minHeight: 0 },
+  propertyContent: { paddingBottom: 24 },
+});

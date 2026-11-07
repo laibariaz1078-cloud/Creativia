@@ -2,21 +2,46 @@ import React from 'react';
 import { TouchableOpacity, Text, View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-export const C = { primary: '#5B5BD6', bg: '#F6F7FB', card: '#FFFFFF', text: '#1B1B2F', muted: '#6B7080', border: '#E3E5EE', danger: '#D64545', ok: '#2E9E6B' };
+export const SPACE = Object.freeze({ xxs: 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32, xxl: 40 });
+export const TYPE = Object.freeze({ caption: 12, body: 14, button: 15, bodyEmphasis: 16, section: 20, title: 26, display: 32 });
+export const RADIUS = Object.freeze({ sm: 8, md: 12, lg: 16, xl: 22, pill: 999 });
+export const C = Object.freeze({
+  primary: '#24324A',
+  accent: '#5B5BD6',
+  premium: '#B89455',
+  bg: '#F5F4F1',
+  card: '#FFFFFF',
+  text: '#202838',
+  muted: '#667085',
+  border: '#E4E7EC',
+  danger: '#C24145',
+  ok: '#267A5A',
+});
 export const PALETTE = ['#000000', '#FFFFFF', '#1F2937', '#6B7280', '#DC2626', '#EA580C', '#F59E0B', '#16A34A', '#0F766E', '#2563EB', '#5B5BD6', '#9333EA', '#DB2777', '#C9A24B', '#FDE68A', '#E0F2FE'];
+
+export const uiStyles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.bg },
+  surfaceCard: { backgroundColor: C.card, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: C.border },
+  input: { minHeight: 48, borderRadius: RADIUS.md, borderWidth: 1, borderColor: C.border, paddingHorizontal: SPACE.md, backgroundColor: C.card, color: C.text },
+  primaryButton: { minHeight: 48, paddingHorizontal: SPACE.md, borderRadius: RADIUS.md, backgroundColor: C.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  primaryButtonText: { color: '#FFFFFF', fontSize: TYPE.button, fontWeight: '700' },
+  sectionTitle: { color: C.text, fontSize: TYPE.section, fontWeight: '700', letterSpacing: -0.3 },
+  stateCard: { backgroundColor: '#EFEEE9', borderRadius: RADIUS.md, padding: SPACE.lg, alignItems: 'center' },
+  errorText: { color: C.danger, fontSize: TYPE.body, lineHeight: 20 },
+});
 
 export function Btn({ icon, label, onPress, active, disabled, color }) {
   return (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[s.btn, active && { backgroundColor: C.primary + '22', borderColor: C.primary }, disabled && { opacity: 0.35 }]}>
-      <Ionicons name={icon} size={20} color={color || (active ? C.primary : C.text)} />
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[s.btn, active && { backgroundColor: C.accent + '18', borderColor: C.accent }, disabled && { opacity: 0.35 }]}>
+      <Ionicons name={icon} size={20} color={color || (active ? C.accent : C.text)} />
       <Text style={[s.btnTxt, color && { color }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 export function Primary({ title, onPress, icon, style, disabled, loading, color }) {
   return (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} style={[s.primary, (disabled || loading) && { opacity: 0.6 }, color && { backgroundColor: color }, style]}>
-      {loading ? <ActivityIndicator color="#fff" /> : <>{icon && <Ionicons name={icon} size={18} color="#fff" style={{ marginRight: 6 }} />}<Text style={s.primaryTxt}>{title}</Text></>}
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} style={[uiStyles.primaryButton, (disabled || loading) && { opacity: 0.6 }, color && { backgroundColor: color }, style]}>
+      {loading ? <ActivityIndicator color="#fff" /> : <>{icon && <Ionicons name={icon} size={18} color="#fff" style={{ marginRight: 6 }} />}<Text style={uiStyles.primaryButtonText}>{title}</Text></>}
     </TouchableOpacity>
   );
 }
@@ -33,7 +58,7 @@ export function Swatches({ value, onPick, colors = PALETTE }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4 }}>
       {colors.map((c) => (
         <TouchableOpacity key={c} accessibilityRole="button" accessibilityLabel={'Select color ' + c} onPress={() => onPick(c)} style={s.swTouch}>
-          <View style={[s.sw, { backgroundColor: c }, (value || '').toLowerCase() === c.toLowerCase() && { borderColor: C.primary, borderWidth: 3 }]} />
+          <View style={[s.sw, { backgroundColor: c }, (value || '').toLowerCase() === c.toLowerCase() && { borderColor: C.accent, borderWidth: 3 }]} />
           <View style={{ flexDirection: 'row', alignItems: 'center' }}><Ionicons name="color-palette-outline" size={9} color={C.muted} /><Text style={s.swText}>{c.slice(1, 4)}</Text></View>
         </TouchableOpacity>
       ))}
@@ -77,8 +102,6 @@ export const Label = ({ children }) => <Text style={{ fontSize: 11, fontWeight: 
 const s = StyleSheet.create({
   btn: { minWidth: 56, minHeight: 48, paddingHorizontal: 8, marginRight: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
   btnTxt: { fontSize: 10, color: C.text, marginTop: 2 },
-  primary: { flexDirection: 'row', backgroundColor: C.primary, minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  primaryTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
   swTouch: { minWidth: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', marginRight: 3 },
   sw: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: '#cfd3de' },
   swText: { fontSize: 8, color: C.muted, marginTop: 1 },
