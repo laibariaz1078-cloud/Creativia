@@ -158,6 +158,20 @@ function createApiClient({
       await saveAccessToken(data);
       return data.user;
     },
+    async googleLogin({ idToken, legalVersion }) {
+      const data = await send('/api/auth/google', {
+        method: 'POST',
+        body: { idToken, legalVersion },
+      });
+      await saveAccessToken(data);
+      return data.user;
+    },
+    async linkGoogleAccount({ idToken, currentPassword }) {
+      return authenticatedRequest('/api/auth/google/link', {
+        method: 'POST',
+        body: { idToken, currentPassword },
+      });
+    },
     async requestPasswordReset(email) {
       return send('/api/auth/password-reset/request', {
         method: 'POST',
@@ -266,6 +280,8 @@ module.exports = {
   createApiClient,
   register: (credentials) => getDefaultClient().register(credentials),
   login: (credentials) => getDefaultClient().login(credentials),
+  googleLogin: (credentials) => getDefaultClient().googleLogin(credentials),
+  linkGoogleAccount: (credentials) => getDefaultClient().linkGoogleAccount(credentials),
   requestPasswordReset: (email) => getDefaultClient().requestPasswordReset(email),
   verifyPasswordResetCode: (credentials) => getDefaultClient().verifyPasswordResetCode(credentials),
   resetPassword: (credentials) => getDefaultClient().resetPassword(credentials),

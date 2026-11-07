@@ -52,6 +52,15 @@ const changePasswordSchema = z.object({
   message: 'New password and confirmation do not match.',
   path: ['confirmPassword'],
 });
+const googleSignInSchema = z.object({
+  idToken: z.string().min(100).max(8192),
+  legalVersion: z.literal(LEGAL_VERSION),
+}).strict();
+const googleLinkSchema = z.object({
+  idToken: z.string().min(100).max(8192),
+  currentPassword: z.string().min(1).max(72)
+    .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password is too long.'),
+}).strict();
 
 module.exports = {
   registerSchema,
@@ -62,4 +71,6 @@ module.exports = {
   passwordResetVerifySchema,
   passwordResetSchema,
   changePasswordSchema,
+  googleSignInSchema,
+  googleLinkSchema,
 };

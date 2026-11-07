@@ -33,6 +33,18 @@ const userSchema = new mongoose.Schema({
     required: true,
     select: false,
   },
+  googleSubject: {
+    type: String,
+    default: undefined,
+    unique: true,
+    sparse: true,
+    select: false,
+  },
+  passwordLoginEnabled: {
+    type: Boolean,
+    default: true,
+    required: true,
+  },
   role: {
     type: String,
     enum: ['user', 'admin'],

@@ -194,7 +194,7 @@ function createPasswordController({
         const passwordHash = await bcrypt.hash(newPassword, 12);
         const update = await User.updateOne(
           { _id: user._id },
-          { $set: { passwordHash }, $inc: { sessionRevision: 1 } },
+          { $set: { passwordHash, passwordLoginEnabled: true }, $inc: { sessionRevision: 1 } },
           { session },
         );
         if (update.matchedCount !== 1) {

@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "CustomStudio App",
-    "slug": "customstudio-app",
+    "slug": "customapp-studio",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "package": "com.customstudio.app",
+      "package": "com.customapp.studio",
       "permissions": [],
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {

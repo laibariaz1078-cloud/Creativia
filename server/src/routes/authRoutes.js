@@ -1,6 +1,7 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { register, login, refresh, logout } = require('../controllers/authController');
+const { googleSignIn, linkGoogleAccount } = require('../controllers/googleAuthController');
 const {
   requestPasswordReset,
   verifyPasswordResetCode,
@@ -17,6 +18,8 @@ const {
   passwordResetVerifySchema,
   passwordResetSchema,
   changePasswordSchema,
+  googleSignInSchema,
+  googleLinkSchema,
 } = require('../validation/authSchemas');
 
 const router = express.Router();
@@ -46,6 +49,8 @@ const passwordResetRequestLimiter = rateLimit({
 });
 router.post('/register', validateBody(registerSchema), requireDatabase, register);
 router.post('/login', validateBody(loginSchema), requireDatabase, login);
+router.post('/google', validateBody(googleSignInSchema), requireDatabase, googleSignIn);
+router.post('/google/link', authenticate, validateBody(googleLinkSchema), requireDatabase, linkGoogleAccount);
 router.post('/password-reset/request', passwordResetRequestLimiter, validateBody(passwordResetRequestSchema), requireDatabase, requestPasswordReset);
 router.post('/password-reset/verify', validateBody(passwordResetVerifySchema), requireDatabase, verifyPasswordResetCode);
 router.post('/password-reset/reset', validateBody(passwordResetSchema), requireDatabase, resetPassword);

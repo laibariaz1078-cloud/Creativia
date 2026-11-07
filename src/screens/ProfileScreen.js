@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, Label, Primary } from '../components/ui';
@@ -311,7 +311,7 @@ export default function ProfileScreen({ navigation }) {
             </>
           )}
         </View>
-        {account && (
+        {account && account.passwordLoginEnabled !== false && (
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Change account password"
@@ -322,6 +322,21 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.shortcutCopy}>
               <Text style={styles.shortcutTitle}>Change password</Text>
               <Text style={styles.shortcutSubtitle}>Update your account sign-in password</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </TouchableOpacity>
+        )}
+        {Platform.OS === 'android' && account && !account.googleLinked && account.passwordLoginEnabled !== false && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Link Google sign-in"
+            onPress={() => navigation.navigate('LinkGoogleAccount')}
+            style={styles.designsShortcut}
+          >
+            <View style={styles.shortcutIcon}><Ionicons name="logo-google" size={18} color={C.primary} /></View>
+            <View style={styles.shortcutCopy}>
+              <Text style={styles.shortcutTitle}>Link Google sign-in</Text>
+              <Text style={styles.shortcutSubtitle}>Confirm your password to link this account</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
           </TouchableOpacity>

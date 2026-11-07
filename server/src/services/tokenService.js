@@ -68,6 +68,8 @@ function responseUser(user) {
     email: user.email,
     phone: user.phone || '',
     jobTitle: user.jobTitle || '',
+    googleLinked: Boolean(user.googleSubject),
+    passwordLoginEnabled: user.passwordLoginEnabled !== false,
     role: user.role,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

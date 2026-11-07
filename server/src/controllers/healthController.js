@@ -1,6 +1,12 @@
-const { getDatabaseStatus } = require('../config/database');
+const { connectToDatabase, getDatabaseStatus } = require('../config/database');
 
-function getHealth(_req, res) {
+async function getHealth(_req, res) {
+  try {
+    await connectToDatabase();
+  } catch (_error) {
+    // Report the database failure as degraded health instead of an API error.
+  }
+
   const database = getDatabaseStatus();
   const healthy = database.connected;
 

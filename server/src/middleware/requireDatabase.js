@@ -1,8 +1,16 @@
-const { getDatabaseStatus } = require('../config/database');
+const { connectToDatabase, getDatabaseStatus } = require('../config/database');
 const ApiError = require('../errors/ApiError');
 
-function requireDatabase(_req, _res, next) {
-  if (!getDatabaseStatus().connected) {
+async function requireDatabase(_req, _res, next) {
+  let connected;
+  try {
+    connected = await connectToDatabase();
+  } catch (_error) {
+    next(new ApiError(503, 'DATABASE_UNAVAILABLE', 'Database is currently unavailable.'));
+    return;
+  }
+
+  if (!connected || !getDatabaseStatus().connected) {
     next(new ApiError(503, 'DATABASE_UNAVAILABLE', 'Database is currently unavailable.'));
     return;
   }

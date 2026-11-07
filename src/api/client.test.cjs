@@ -124,6 +124,43 @@ test('password recovery uses the auth endpoints and password change clears only 
   assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
 });
 
+test('Google sign-in posts only the ID token and linking requires an authenticated request', async () => {
+  const secureStore = makeSecureStore();
+  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'current-access');
+  const calls = [];
+  const client = createApiClient({
+    apiBaseUrl: 'http://10.0.2.2:4000',
+    secureStore,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, {
+        user: { id: 'google-user', email: 'person@example.com' },
+        accessToken: 'app-access-token',
+      });
+    },
+  });
+
+  await client.googleLogin({ idToken: 'signed-google-id-token', legalVersion: '2026-11-06' });
+  assert.equal(secureStore.values.get('cas.auth.accessToken.v1'), 'app-access-token');
+  assert.equal(calls[0].url.endsWith('/api/auth/google'), true);
+  assert.deepEqual(JSON.parse(calls[0].options.body), {
+    idToken: 'signed-google-id-token',
+    legalVersion: '2026-11-06',
+  });
+  assert.equal(Object.hasOwn(JSON.parse(calls[0].options.body), 'googleAccessToken'), false);
+
+  await client.linkGoogleAccount({
+    idToken: 'signed-google-id-token',
+    currentPassword: 'current-password',
+  });
+  assert.equal(calls[1].url.endsWith('/api/auth/google/link'), true);
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer app-access-token');
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    idToken: 'signed-google-id-token',
+    currentPassword: 'current-password',
+  });
+});
+
 test('account deletion clears only the auth token after server success and leaves local design data alone', async () => {
     const secureStore = makeSecureStore();
     await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');

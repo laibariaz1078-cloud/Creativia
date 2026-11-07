@@ -4,7 +4,7 @@ This directory contains a standalone Express API. It does not replace or depend 
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 22 or newer
 - A MongoDB Atlas cluster and database user for testing the database connection
 
 ## Windows PowerShell setup
@@ -12,7 +12,7 @@ This directory contains a standalone Express API. It does not replace or depend 
 From the project root:
 
 ```powershell
-Set-Location D:\CustomStudioApp\CustomStudioApp\server
+Set-Location D:\CustomAppStudio\CustomAppStudio\server
 npm install
 Copy-Item .env.example .env
 notepad .env
@@ -87,12 +87,14 @@ When MongoDB is not connected, it responds with HTTP 503 and `"status": "degrade
 
 The current user's public profile includes name, email, phone, and job title. `PATCH /api/users/me` accepts those permitted fields; phone is limited to 40 characters and job title to 80. Empty phone and job-title strings clear those optional values.
 
-Authentication responses contain a public `user` object with `id`, `name`, `email`, `phone`, `jobTitle`, `role`, and timestamps. Password hashes and raw refresh-token values are never returned in JSON. Access tokens are returned in auth responses for authorization. Refresh tokens are sent only as an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/auth`, and are stored in MongoDB only as SHA-256 hashes.
+Authentication responses contain a public `user` object with `id`, `name`, `email`, `phone`, `jobTitle`, `googleLinked`, `passwordLoginEnabled`, `role`, and timestamps. Password hashes, Google subject IDs, and raw refresh-token values are never returned in JSON. Access tokens are returned in auth responses for authorization. Refresh tokens are sent only as an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/auth`, and are stored in MongoDB only as SHA-256 hashes.
 
 | Method | Route | Request body / auth | Success |
 |---|---|---|---|
 | `POST` | `/api/auth/register` | `{ "name", "email", "password", "legalVersion" }`; legal version must match the one explicitly accepted in the app | `201`; public user, access token, and refresh cookie |
 | `POST` | `/api/auth/login` | `{ "email", "password" }` | `200`; public user, access token, and refresh cookie |
+| `POST` | `/api/auth/google` | `{ "idToken", "legalVersion" }`; Google ID token is verified by the server | `200` existing Google account or `201` new account; app access token and refresh cookie |
+| `POST` | `/api/auth/google/link` | Authenticated token; `{ "idToken", "currentPassword" }` | `200`; links only after current-password verification and matching verified email |
 | `POST` | `/api/auth/password-reset/request` | `{ "email" }` | `202`; generic response; requires working SMTP configuration |
 | `POST` | `/api/auth/password-reset/verify` | `{ "email", "code" }` | `200`; short-lived, single-use reset authorization |
 | `POST` | `/api/auth/password-reset/reset` | `{ "email", "resetAuthorization", "newPassword", "confirmPassword" }` | `200`; changes password and revokes refresh sessions |
@@ -109,6 +111,29 @@ Validation errors return HTTP 400 with field details. Duplicate email returns 40
 
 Password recovery uses a cryptographically generated four-digit email code with a five-minute expiry, five verification attempts, a 60-second resend cooldown, and per-IP rate limits. Only an HMAC hash of the code and reset authorization is stored, and each can be used once. Four digits provide limited entropy; therefore the short expiry and strict attempt, resend, and request rate limits are essential. Reset/change-password operations revoke refresh-token records in a MongoDB transaction. Existing access tokens remain usable only until their 15-minute expiry.
 
+### Google Sign-In setup
+
+The native Android client sends a Google ID token to `POST /api/auth/google`; the server verifies its signature, issuer, expiry, verified email, and audience before issuing the app's own tokens. The mobile app never sends a Google access token or stores Google credentials. New Google accounts require current legal consent and start without password login; users can set a password through the verified email-reset flow. An existing password account is never silently linked by matching email. To link one, sign in with that account, then use **Profile → Link Google sign-in** and re-enter its current password; the verified Google email must match the account email.
+
+In Google Cloud Console, configure the OAuth consent screen and create:
+
+1. An **Android** OAuth client for package `com.customapp.studio`. Add the SHA-1 fingerprints for every signing certificate used by the app. Register the local debug certificate for local debug builds; obtain the EAS build certificate fingerprint from EAS credentials before creating an EAS/preview OAuth client. If the app is distributed through Google Play, also register the Play App Signing SHA-1 shown in Play Console.
+2. A **Web application** OAuth client. Its client ID is the `webClientId` used by the Android native sign-in library and the expected audience for backend ID-token verification. Do not create or place a Web client secret in the mobile app.
+
+The app config restores the earlier application ID `com.customapp.studio`. Android treats `com.customstudio.app` and `com.customapp.studio` as different apps: an APK using the restored ID cannot update an installation using the other ID, and their local data remains separate. Confirm the application ID used by any distributed APK/Play Console listing before release; do not uninstall an old installation until its local designs have been backed up or exported.
+
+Set `GOOGLE_WEB_CLIENT_ID` in the private backend environment and set `GOOGLE_ANDROID_CLIENT_ID` there if Android-audience ID tokens are to be accepted. Both values are client IDs, not client secrets. For local Android development, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the root `.env`; set the same public Web client ID in the EAS **development**, **preview**, and **production** environments used for builds. The EAS CLI command for each environment is:
+
+```powershell
+npx eas-cli env:set development --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value "<WEB_OAUTH_CLIENT_ID>" --visibility plaintext
+npx eas-cli env:set preview --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value "<WEB_OAUTH_CLIENT_ID>" --visibility plaintext
+npx eas-cli env:set production --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value "<WEB_OAUTH_CLIENT_ID>" --visibility plaintext
+```
+
+`EXPO_PUBLIC_` values are bundled into the app and must never contain a client secret. Configure only the public Web client ID in the mobile/EAS environment; keep backend configuration in the backend deployment environment.
+
+The Android implementation uses `@react-native-google-signin/google-signin` 13.2.0, compatible with Expo 50+ and therefore Expo SDK 52. This native module does not work in Expo Go; use an EAS development build or another custom development client after the OAuth client IDs and signing fingerprints are registered. No Android signing credentials are generated or replaced by this setup. EAS credential inspection requires an interactive CLI session and has not been completed in this environment.
+
 ## Connect the Expo mobile app
 
 The mobile app reads the public API origin from `EXPO_PUBLIC_API_URL`. This value is bundled into the app and must contain only the server's reachable URL; never put MongoDB credentials, JWT secrets, or other private server values in Expo configuration.
@@ -116,7 +141,7 @@ The mobile app reads the public API origin from `EXPO_PUBLIC_API_URL`. This valu
 From the project root, copy the example and edit the URL:
 
 ```powershell
-Set-Location D:\CustomStudioApp\CustomStudioApp
+Set-Location D:\CustomAppStudio\CustomAppStudio
 Copy-Item .env.example .env
 notepad .env
 ```
@@ -214,11 +239,11 @@ Google Play purchases are not available. The catalog's `$10` monthly and `$99` y
 
 ### Google Play Billing readiness
 
-The Android application ID is `com.customstudio.app` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
+The Android application ID is `com.customapp.studio` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
 
 Complete these manual setup steps before implementing purchases:
 
-1. In Play Console, create the app using the exact package name `com.customstudio.app`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
+1. In Play Console, create the app using the exact package name `com.customapp.studio`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
 2. Create and activate subscription products with the exact IDs `pro_monthly` and `pro_yearly`. Configure their recurring billing periods as one month and one year, respectively. Set `$10 USD` and `$99 USD` as the intended US base-region price targets, then review and configure regional availability/prices. Google Play product details must supply the actual localized display prices in the app; the current backend USD catalog is not a substitute.
 3. Configure the app's internal testing track, add licensed tester accounts, and make the products available to the testers. Test with a Play-installed build; Expo Go does not contain a native Google Play Billing integration.
 4. Choose a Google Play Billing client library compatible with this Expo SDK and add its native configuration through an Expo config plugin/development build. Build and sign an Android app bundle with the same package name. Query Play product details and render the store-provided price; do not make a purchase or show a working purchase action until product retrieval and backend verification are available.
@@ -236,3 +261,13 @@ Official references: [Play Billing integration](https://developer.android.com/go
 ## Current scope
 
 This project includes optional authentication/profile APIs. Designs and local design quotas remain on-device; the backend retains subscription entitlement evaluation and authenticated download accounting. Google Play subscription purchase verification and lifecycle synchronization remain unimplemented; no subscription can be purchased or activated through the app.
+
+## Vercel serverless deployment preparation
+
+The backend can be deployed as one Express Node.js Function with the Vercel project root set to `server`. Vercel's Express discovery recognizes `src/app.js` as an app entry point; the local listener is named `local-server.js` so it is not another Vercel discovery candidate. `src/app.js` exports the existing Express app without opening a listening socket. The `npm run dev` and `npm start` scripts continue to launch the persistent local server. The Vercel function configuration includes the existing `public/` legal pages and stylesheet in the `src/app.js` function bundle.
+
+Before deploying, configure the backend environment variables in Vercel by name: `MONGODB_URI`, `JWT_ACCESS_SECRET`, `GOOGLE_WEB_CLIENT_ID`, optionally `GOOGLE_ANDROID_CLIENT_ID`, `CLIENT_ORIGIN`, and the required `SMTP_*` and `SUPPORT_EMAIL` variables for support/password-reset email. Do not copy backend secrets into Expo or any `EXPO_PUBLIC_*` setting. Configure `EXPO_PUBLIC_API_URL` separately in EAS Preview and Production to the corresponding public HTTPS API origin.
+
+Database-dependent routes and `/api/health` establish or await one cached Mongoose connection per warm function instance. The connection uses a small pool and does not print the URI. MongoDB transaction routes still require an Atlas topology that supports transactions. Atlas IP allowlisting and Vercel egress must be reviewed before deployment; Vercel static egress IPs are not available on Hobby. No Atlas connection or deployment was performed during this preparation.
+
+Authentication and support rate limits currently use the in-memory `express-rate-limit` store. It is suitable only as a per-instance limit; requests routed to separate serverless instances do not share counters. Do not trust arbitrary forwarded IP headers or claim globally consistent limits. If deployment requires cross-instance enforcement, configure a shared rate-limit store through an approved service in a separate change.

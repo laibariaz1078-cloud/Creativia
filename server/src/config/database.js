@@ -7,23 +7,66 @@ const DATABASE_STATES = {
   3: 'disconnecting',
 };
 
-function getDatabaseStatus() {
-  const state = mongoose.connection.readyState;
-  return {
-    status: DATABASE_STATES[state] || 'unknown',
-    connected: state === 1,
-  };
-}
+const CONNECTION_OPTIONS = {
+  maxPoolSize: 5,
+  minPoolSize: 0,
+  serverSelectionTimeoutMS: 5000,
+};
 
-async function connectToDatabase() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    console.warn('MONGODB_URI is not configured; database health will remain disconnected.');
-    return;
+function createDatabaseConnection({
+  mongooseClient = mongoose,
+  env = process.env,
+  logger = console,
+} = {}) {
+  let connectionPromise = null;
+  let missingUriWarningLogged = false;
+
+  function getDatabaseStatus() {
+    const state = mongooseClient.connection.readyState;
+    return {
+      status: DATABASE_STATES[state] || 'unknown',
+      connected: state === 1,
+    };
   }
 
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
-  console.log('MongoDB connected.');
+  async function connectToDatabase() {
+    if (mongooseClient.connection.readyState === 1) return true;
+    if (connectionPromise) return connectionPromise;
+
+    const uri = env.MONGODB_URI;
+    if (!uri) {
+      if (!missingUriWarningLogged) {
+        logger.warn('MONGODB_URI is not configured; database health will remain disconnected.');
+        missingUriWarningLogged = true;
+      }
+      return false;
+    }
+
+    const connect = () => mongooseClient.connection.readyState === 2
+      ? mongooseClient.connection.asPromise()
+      : mongooseClient.connect(uri, CONNECTION_OPTIONS);
+
+    connectionPromise = Promise.resolve()
+      .then(connect)
+      .then(() => true)
+      .catch((error) => {
+        logger.error(`MongoDB connection failed (${error.name || 'Error'}); connection details suppressed.`);
+        throw error;
+      });
+
+    const pendingConnection = connectionPromise;
+    try {
+      return await pendingConnection;
+    } finally {
+      if (connectionPromise === pendingConnection) connectionPromise = null;
+    }
+  }
+
+  return { connectToDatabase, getDatabaseStatus };
 }
 
-module.exports = { connectToDatabase, getDatabaseStatus };
+const databaseConnection = createDatabaseConnection();
+module.exports = {
+  ...databaseConnection,
+  createDatabaseConnection,
+};

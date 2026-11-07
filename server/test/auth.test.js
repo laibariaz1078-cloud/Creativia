@@ -118,6 +118,8 @@ test('public user profile includes contact details but excludes private authenti
   assert.equal(publicProfile.phone, '555-0144');
   assert.equal(publicProfile.jobTitle, 'Designer');
   assert.equal(publicProfile.role, 'user');
+  assert.equal(publicProfile.googleLinked, false);
+  assert.equal(publicProfile.passwordLoginEnabled, true);
   assert.equal(Object.hasOwn(publicProfile, 'passwordHash'), false);
   assert.equal(Object.hasOwn(publicProfile, 'refreshToken'), false);
 });

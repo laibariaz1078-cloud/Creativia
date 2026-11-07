@@ -102,7 +102,13 @@ test('token issuance writes to the user inside its transaction as a deletion fen
 
   User.findById = (id) => {
     observedId = id;
-    return { async session(value) { observedSession = value; return user; } };
+    return {
+      select(fields) {
+        assert.equal(fields, '+googleSubject');
+        return this;
+      },
+      async session(value) { observedSession = value; return user; },
+    };
   };
   User.updateOne = async (filter, update, options) => {
     observedUpdate = { filter, update, options };
@@ -129,7 +135,13 @@ test('missing user cannot receive a refresh token after deletion', async () => {
   const originalFindById = User.findById;
   const originalUpdateOne = User.updateOne;
   let updateCalled = false;
-  User.findById = () => ({ async session() { return null; } });
+  User.findById = () => ({
+    select(fields) {
+      assert.equal(fields, '+googleSubject');
+      return this;
+    },
+    async session() { return null; },
+  });
   User.updateOne = async () => { updateCalled = true; return { matchedCount: 0 }; };
 
   try {

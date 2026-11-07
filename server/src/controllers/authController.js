@@ -57,8 +57,10 @@ async function issuePairForExistingUser(userId, session) {
 async function login(req, res) {
   const { email, password } = req.validatedBody;
   assertTokenConfiguration();
-  const user = await User.findOne({ email }).select('+passwordHash');
-  const passwordMatches = user ? await bcrypt.compare(password, user.passwordHash) : false;
+  const user = await User.findOne({ email }).select('+passwordHash +googleSubject');
+  const passwordMatches = user && user.passwordLoginEnabled !== false
+    ? await bcrypt.compare(password, user.passwordHash)
+    : false;
   if (!passwordMatches) {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
   }
@@ -121,4 +123,4 @@ async function logout(req, res) {
   res.status(204).end();
 }
 
-module.exports = { register, login, refresh, logout };
+module.exports = { register, login, refresh, logout, sendTokenPair };

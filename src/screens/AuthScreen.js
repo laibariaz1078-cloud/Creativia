@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableO
 import { Ionicons } from '@expo/vector-icons';
 import { C, Label, Primary } from '../components/ui';
 import * as authApi from '../api/client';
+import { getGoogleIdToken } from '../auth/googleSignIn';
 import { LEGAL_VERSION } from '../config/legalDocuments';
 
 function validate({ mode, name, email, password, legalAccepted }) {
@@ -36,6 +37,7 @@ export default function AuthScreen({ route, navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [googleConsentAccepted, setGoogleConsentAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,6 +68,40 @@ export default function AuthScreen({ route, navigation }) {
       );
     } catch (requestError) {
       setError(errorMessage(requestError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    if (busy) return;
+    if (!(isRegister ? legalAccepted : googleConsentAccepted)) {
+      setError('Accept the Privacy Policy and Terms & Conditions before continuing with Google.');
+      return;
+    }
+
+    setError('');
+    setBusy(true);
+    try {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) return;
+      await authApi.googleLogin({ idToken, legalVersion: LEGAL_VERSION });
+      const returnToSubscription = route.params?.returnTo === 'Subscription';
+      const selectedPlan = ['monthly', 'yearly'].includes(route.params?.selectedPlan)
+        ? route.params.selectedPlan
+        : undefined;
+      navigation.navigate(
+        returnToSubscription ? 'Subscription' : 'Profile',
+        returnToSubscription && selectedPlan ? { selectedPlan } : undefined,
+      );
+    } catch (requestError) {
+      const messages = {
+        GOOGLE_ACCOUNT_LINK_REQUIRED: 'This email already has password sign-in. Sign in with your password, then link Google from your profile.',
+        GOOGLE_ACCOUNT_ALREADY_LINKED: 'This account is linked to a different Google account.',
+        GOOGLE_AUTH_NOT_CONFIGURED: 'Google sign-in is not configured on the account service yet.',
+        GOOGLE_TOKEN_INVALID: 'Google could not verify your account. Please try again.',
+      };
+      setError(messages[requestError.code] || requestError.message || 'Google sign-in failed. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -189,6 +225,53 @@ export default function AuthScreen({ route, navigation }) {
             onPress={submit}
             style={{ marginTop: 20 }}
           />
+          {Platform.OS === 'android' && !isRegister && (
+            <TouchableOpacity
+              accessibilityRole="checkbox"
+              accessibilityLabel="Accept Privacy Policy and Terms for Google sign-in"
+              accessibilityState={{ checked: googleConsentAccepted }}
+              onPress={() => {
+                setGoogleConsentAccepted((accepted) => !accepted);
+                if (error) setError('');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 10, minHeight: 48 }}
+            >
+              <Ionicons
+                name={googleConsentAccepted ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={googleConsentAccepted ? C.primary : C.muted}
+                style={{ marginRight: 9, marginTop: 10 }}
+              />
+              <Text style={{ flex: 1, color: C.muted, fontSize: 13, lineHeight: 20, paddingTop: 10 }}>
+                I agree to the{' '}
+                <Text accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy', { document: 'privacy' })} style={{ color: C.primary, fontWeight: '700' }}>Privacy Policy</Text>
+                {' '}and{' '}
+                <Text accessibilityRole="link" onPress={() => navigation.navigate('TermsConditions', { document: 'terms' })} style={{ color: C.primary, fontWeight: '700' }}>Terms & Conditions</Text>
+              </Text>
+            </TouchableOpacity>
+          )}
+          {Platform.OS === 'android' && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={busy || (isRegister ? !legalAccepted : !googleConsentAccepted)}
+              onPress={signInWithGoogle}
+              style={{
+                minHeight: 48,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: C.border,
+                backgroundColor: '#fff',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'row',
+                marginTop: isRegister ? 10 : 4,
+                opacity: busy || (isRegister ? !legalAccepted : !googleConsentAccepted) ? 0.6 : 1,
+              }}
+            >
+              <Ionicons name="logo-google" size={18} color={C.text} />
+              <Text style={{ color: C.text, fontWeight: '700', marginLeft: 9 }}>Continue with Google</Text>
+            </TouchableOpacity>
+          )}
           {!isRegister && (
             <TouchableOpacity
               accessibilityRole="button"
