@@ -32,8 +32,8 @@ function accessToken(userId) {
   return jwt.sign({ tokenUse: 'access' }, process.env.JWT_ACCESS_SECRET, {
     algorithm: 'HS256',
     subject: userId,
-    issuer: 'customapp-studio-api',
-    audience: 'customapp-studio-mobile',
+    issuer: 'customstudio-app-api',
+    audience: 'customstudio-app-mobile',
     expiresIn: 60,
   });
 }

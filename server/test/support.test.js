@@ -203,6 +203,40 @@ test('SMTP acceptance without accepting configured recipient is treated as failu
   }
 });
 
+test('password reset email requires provider acceptance and does not expose the code on failure', async () => {
+  const logged = [];
+  const originalError = console.error;
+  console.error = (...values) => logged.push(values.join(' '));
+  const service = createSupportEmailService({
+    env: validConfig,
+    createTransport() {
+      return {
+        async sendMail(mail) {
+          assert.equal(mail.to, 'person@example.com');
+          assert.match(mail.text, /1234/);
+          const error = new Error('private SMTP diagnostic containing 1234');
+          error.code = 'ETIMEDOUT';
+          throw error;
+        },
+      };
+    },
+  });
+
+  try {
+    await assert.rejects(
+      service.sendPasswordResetCode({ email: 'person@example.com', code: '1234' }),
+      (error) => error.status === 502
+        && error.code === 'PASSWORD_RESET_EMAIL_FAILED'
+        && !error.message.includes('1234'),
+    );
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].includes('1234'), false);
+  assert.equal(logged[0].includes(validConfig.SMTP_PASS), false);
+});
+
 test('support config endpoint never returns SMTP credentials', async () => {
   const { response, body } = await request('/api/support/config');
   assert.equal(response.status, 200);

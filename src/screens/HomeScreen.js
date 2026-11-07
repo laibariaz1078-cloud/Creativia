@@ -50,7 +50,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.brandLockup}>
             <View style={styles.brandMark}><Ionicons name="color-palette-outline" size={22} color="#FFFFFF" /></View>
             <View>
-              <Text style={styles.brandName}>CustomApp</Text>
+              <Text style={styles.brandName}>Custom</Text>
               <Text style={styles.brandCaption}>STUDIO</Text>
             </View>
           </View>

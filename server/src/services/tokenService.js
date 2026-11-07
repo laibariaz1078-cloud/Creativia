@@ -5,8 +5,8 @@ const ApiError = require('../errors/ApiError');
 
 const ACCESS_TOKEN_SECONDS = 15 * 60;
 const REFRESH_TOKEN_MILLISECONDS = 30 * 24 * 60 * 60 * 1000;
-const TOKEN_ISSUER = 'customapp-studio-api';
-const TOKEN_AUDIENCE = 'customapp-studio-mobile';
+const TOKEN_ISSUER = 'customstudio-app-api';
+const TOKEN_AUDIENCE = 'customstudio-app-mobile';
 
 function getSecret(name) {
   const secret = process.env[name];

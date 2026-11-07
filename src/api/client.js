@@ -158,6 +158,34 @@ function createApiClient({
       await saveAccessToken(data);
       return data.user;
     },
+    async requestPasswordReset(email) {
+      return send('/api/auth/password-reset/request', {
+        method: 'POST',
+        body: { email },
+      });
+    },
+    async verifyPasswordResetCode({ email, code }) {
+      return send('/api/auth/password-reset/verify', {
+        method: 'POST',
+        body: { email, code },
+      });
+    },
+    async resetPassword({ email, resetAuthorization, newPassword, confirmPassword }) {
+      const result = await send('/api/auth/password-reset/reset', {
+        method: 'POST',
+        body: { email, resetAuthorization, newPassword, confirmPassword },
+      });
+      await secure.deleteItemAsync(ACCESS_TOKEN_KEY);
+      return result;
+    },
+    async changePassword({ currentPassword, newPassword, confirmPassword }) {
+      const result = await authenticatedRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword, confirmPassword },
+      });
+      await secure.deleteItemAsync(ACCESS_TOKEN_KEY);
+      return result;
+    },
     async getCurrentUser() {
       const data = await authenticatedRequest('/api/users/me');
       return data.user;
@@ -238,6 +266,10 @@ module.exports = {
   createApiClient,
   register: (credentials) => getDefaultClient().register(credentials),
   login: (credentials) => getDefaultClient().login(credentials),
+  requestPasswordReset: (email) => getDefaultClient().requestPasswordReset(email),
+  verifyPasswordResetCode: (credentials) => getDefaultClient().verifyPasswordResetCode(credentials),
+  resetPassword: (credentials) => getDefaultClient().resetPassword(credentials),
+  changePassword: (credentials) => getDefaultClient().changePassword(credentials),
   getCurrentUser: () => getDefaultClient().getCurrentUser(),
   updateCurrentUser: (profile) => getDefaultClient().updateCurrentUser(profile),
   deleteAccount: (password) => getDefaultClient().deleteAccount(password),

@@ -189,6 +189,15 @@ export default function AuthScreen({ route, navigation }) {
             onPress={submit}
             style={{ marginTop: 20 }}
           />
+          {!isRegister && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('ForgotPassword')}
+              style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 4 }}
+            >
+              <Text style={{ color: C.primary, fontWeight: '700' }}>Forgot password?</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             accessibilityRole="button"
             onPress={() => navigation.replace(isRegister ? 'Login' : 'Register', route.params)}

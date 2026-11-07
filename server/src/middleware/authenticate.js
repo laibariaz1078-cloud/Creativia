@@ -13,8 +13,8 @@ function authenticate(req, _res, next) {
   try {
     const payload = jwt.verify(match[1], getAccessTokenSecret(), {
       algorithms: ['HS256'],
-      audience: 'customapp-studio-mobile',
-      issuer: 'customapp-studio-api',
+      audience: 'customstudio-app-mobile',
+      issuer: 'customstudio-app-api',
     });
     if (payload.tokenUse !== 'access' || typeof payload.sub !== 'string') {
       throw new Error('Invalid access-token claims.');

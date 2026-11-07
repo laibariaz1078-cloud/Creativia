@@ -311,6 +311,21 @@ export default function ProfileScreen({ navigation }) {
             </>
           )}
         </View>
+        {account && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Change account password"
+            onPress={() => navigation.navigate('ChangePassword')}
+            style={styles.designsShortcut}
+          >
+            <View style={styles.shortcutIcon}><Ionicons name="lock-closed-outline" size={20} color={C.primary} /></View>
+            <View style={styles.shortcutCopy}>
+              <Text style={styles.shortcutTitle}>Change password</Text>
+              <Text style={styles.shortcutSubtitle}>Update your account sign-in password</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.muted} />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose profile photo" onPress={choosePhoto} style={{ alignSelf: 'center', minWidth: 100, minHeight: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
           {profile.photoUri ? <Image source={{ uri: profile.photoUri }} style={{ width: 86, height: 86, borderRadius: 43 }} /> : <View style={{ width: 86, height: 86, borderRadius: 43, backgroundColor: '#E8E9FB', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="camera-outline" size={30} color={C.primary} /></View>}
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}><Ionicons name="camera-outline" size={13} color={C.primary} /><Text style={{ color: C.primary, fontSize: 12, fontWeight: '700', marginLeft: 3 }}>Change photo</Text></View>

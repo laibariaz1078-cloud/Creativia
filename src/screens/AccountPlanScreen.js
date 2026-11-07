@@ -69,7 +69,7 @@ export default function AccountPlanScreen({ navigation }) {
     { text: 'Cancel', style: 'cancel' },
     { text: 'Clear cache', style: 'destructive', onPress: async () => {
       try {
-        const cacheDir = FileSystem.cacheDirectory + 'customapp-studio/';
+        const cacheDir = FileSystem.cacheDirectory + 'customstudio-app/';
         const info = await FileSystem.getInfoAsync(cacheDir);
         if (info.exists) await FileSystem.deleteAsync(cacheDir, { idempotent: true });
         Alert.alert('Cache cleared', info.exists ? 'Temporary CustomStudio App files were removed.' : 'There were no temporary CustomStudio App files to remove.');

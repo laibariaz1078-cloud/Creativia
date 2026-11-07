@@ -85,6 +85,45 @@ test('registration posts the expected account fields and retains only access tok
   assert.deepEqual([...secureStore.values.values()], ['new-access']);
 });
 
+test('password recovery uses the auth endpoints and password change clears only the access token', async () => {
+  const secureStore = makeSecureStore();
+  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'existing-access');
+  const calls = [];
+  const client = createApiClient({
+    apiBaseUrl: 'http://10.0.2.2:4000',
+    secureStore,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, { message: 'ok', resetAuthorization: 'authorization-value' });
+    },
+  });
+
+  await client.requestPasswordReset('person@example.com');
+  await client.verifyPasswordResetCode({ email: 'person@example.com', code: '1234' });
+  await client.resetPassword({
+    email: 'person@example.com',
+    resetAuthorization: 'authorization-value',
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  });
+  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
+  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-after-reset');
+  await client.changePassword({
+    currentPassword: 'old-password',
+    newPassword: 'new-password',
+    confirmPassword: 'new-password',
+  });
+
+  assert.deepEqual(calls.map(({ url }) => url.split('/api')[1]), [
+    '/auth/password-reset/request',
+    '/auth/password-reset/verify',
+    '/auth/password-reset/reset',
+    '/auth/change-password',
+  ]);
+  assert.equal(calls[3].options.headers.Authorization, 'Bearer access-after-reset');
+  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
+});
+
 test('account deletion clears only the auth token after server success and leaves local design data alone', async () => {
     const secureStore = makeSecureStore();
     await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');

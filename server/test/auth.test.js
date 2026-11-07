@@ -199,8 +199,8 @@ test('public legal pages are accessible without authentication', async () => {
     const accessToken = jwt.sign({ tokenUse: 'access' }, process.env.JWT_ACCESS_SECRET, {
       algorithm: 'HS256',
       subject: userId,
-      issuer: 'customapp-studio-api',
-      audience: 'customapp-studio-mobile',
+      issuer: 'customstudio-app-api',
+      audience: 'customstudio-app-mobile',
       expiresIn: 60,
     });
     const unavailable = await request('/api/users/me', {
@@ -216,8 +216,8 @@ test('valid access token is accepted by auth middleware and admin assignment is 
   const accessToken = jwt.sign({ tokenUse: 'access' }, process.env.JWT_ACCESS_SECRET, {
     algorithm: 'HS256',
     subject: userId,
-    issuer: 'customapp-studio-api',
-    audience: 'customapp-studio-mobile',
+    issuer: 'customstudio-app-api',
+    audience: 'customstudio-app-mobile',
     expiresIn: 60,
   });
   const profile = await request('/api/users/me', {

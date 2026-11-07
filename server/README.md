@@ -12,7 +12,7 @@ This directory contains a standalone Express API. It does not replace or depend 
 From the project root:
 
 ```powershell
-Set-Location D:\CustomAppStudio\CustomAppStudio\server
+Set-Location D:\CustomStudioApp\CustomStudioApp\server
 npm install
 Copy-Item .env.example .env
 notepad .env
@@ -72,7 +72,7 @@ When MongoDB is connected, the endpoint responds with HTTP 200 and JSON similar 
 ```json
 {
   "status": "ok",
-  "service": "customapp-studio-api",
+  "service": "customstudio-app-api",
   "database": {
     "status": "connected",
     "connected": true
@@ -93,6 +93,10 @@ Authentication responses contain a public `user` object with `id`, `name`, `emai
 |---|---|---|---|
 | `POST` | `/api/auth/register` | `{ "name", "email", "password", "legalVersion" }`; legal version must match the one explicitly accepted in the app | `201`; public user, access token, and refresh cookie |
 | `POST` | `/api/auth/login` | `{ "email", "password" }` | `200`; public user, access token, and refresh cookie |
+| `POST` | `/api/auth/password-reset/request` | `{ "email" }` | `202`; generic response; requires working SMTP configuration |
+| `POST` | `/api/auth/password-reset/verify` | `{ "email", "code" }` | `200`; short-lived, single-use reset authorization |
+| `POST` | `/api/auth/password-reset/reset` | `{ "email", "resetAuthorization", "newPassword", "confirmPassword" }` | `200`; changes password and revokes refresh sessions |
+| `POST` | `/api/auth/change-password` | Authenticated token; `{ "currentPassword", "newPassword", "confirmPassword" }` | `200`; changes password and revokes refresh sessions |
 | `POST` | `/api/auth/refresh` | Refresh cookie | `200`; new access token and rotated refresh cookie |
 | `POST` | `/api/auth/logout` | Refresh cookie | `204`; revokes refresh token and clears cookie |
 | `GET` | `/api/users/me` | `Authorization: Bearer <accessToken>` | `200`; current user's public profile |
@@ -103,6 +107,8 @@ Emails are trimmed and lowercased. Passwords must be at least 8 characters and a
 
 Validation errors return HTTP 400 with field details. Duplicate email returns 409. Invalid credentials/tokens return 401. Authentication/profile routes return 503 when MongoDB is not connected.
 
+Password recovery uses a cryptographically generated four-digit email code with a five-minute expiry, five verification attempts, a 60-second resend cooldown, and per-IP rate limits. Only an HMAC hash of the code and reset authorization is stored, and each can be used once. Four digits provide limited entropy; therefore the short expiry and strict attempt, resend, and request rate limits are essential. Reset/change-password operations revoke refresh-token records in a MongoDB transaction. Existing access tokens remain usable only until their 15-minute expiry.
+
 ## Connect the Expo mobile app
 
 The mobile app reads the public API origin from `EXPO_PUBLIC_API_URL`. This value is bundled into the app and must contain only the server's reachable URL; never put MongoDB credentials, JWT secrets, or other private server values in Expo configuration.
@@ -110,7 +116,7 @@ The mobile app reads the public API origin from `EXPO_PUBLIC_API_URL`. This valu
 From the project root, copy the example and edit the URL:
 
 ```powershell
-Set-Location D:\CustomAppStudio\CustomAppStudio
+Set-Location D:\CustomStudioApp\CustomStudioApp
 Copy-Item .env.example .env
 notepad .env
 ```
@@ -208,11 +214,11 @@ Google Play purchases are not available. The catalog's `$10` monthly and `$99` y
 
 ### Google Play Billing readiness
 
-The Android application ID is `com.customapp.studio` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
+The Android application ID is `com.customstudio.app` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
 
 Complete these manual setup steps before implementing purchases:
 
-1. In Play Console, create the app using the exact package name `com.customapp.studio`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
+1. In Play Console, create the app using the exact package name `com.customstudio.app`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
 2. Create and activate subscription products with the exact IDs `pro_monthly` and `pro_yearly`. Configure their recurring billing periods as one month and one year, respectively. Set `$10 USD` and `$99 USD` as the intended US base-region price targets, then review and configure regional availability/prices. Google Play product details must supply the actual localized display prices in the app; the current backend USD catalog is not a substitute.
 3. Configure the app's internal testing track, add licensed tester accounts, and make the products available to the testers. Test with a Play-installed build; Expo Go does not contain a native Google Play Billing integration.
 4. Choose a Google Play Billing client library compatible with this Expo SDK and add its native configuration through an Expo config plugin/development build. Build and sign an Android app bundle with the same package name. Query Play product details and render the store-provided price; do not make a purchase or show a working purchase action until product retrieval and backend verification are available.

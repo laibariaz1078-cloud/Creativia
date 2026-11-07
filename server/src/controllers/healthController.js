@@ -6,7 +6,7 @@ function getHealth(_req, res) {
 
   res.status(healthy ? 200 : 503).json({
     status: healthy ? 'ok' : 'degraded',
-    service: 'customapp-studio-api',
+    service: 'customstudio-app-api',
     database,
     timestamp: new Date().toISOString(),
   });

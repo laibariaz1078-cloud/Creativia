@@ -20,6 +20,10 @@ import About from '../screens/AboutScreen';
 import ContactUs from '../screens/ContactUsScreen';
 import LegalDocument from '../screens/LegalDocumentScreen';
 import AccountDeletion from '../screens/AccountDeletionScreen';
+import ForgotPassword from '../screens/ForgotPasswordScreen';
+import VerifyEmailOTP from '../screens/VerifyEmailOTPScreen';
+import ResetPassword from '../screens/ResetPasswordScreen';
+import ChangePassword from '../screens/ChangePasswordScreen';
 
 const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
@@ -41,6 +45,10 @@ export default function AppNavigator() {
       <Stack.Screen name="Profile" component={Profile} options={{ title: 'Profile' }} />
       <Stack.Screen name="Login" component={AuthScreen} options={{ title: 'Sign in' }} />
       <Stack.Screen name="Register" component={AuthScreen} options={{ title: 'Create account' }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPassword} options={{ title: 'Forgot password' }} />
+      <Stack.Screen name="VerifyEmailOTP" component={VerifyEmailOTP} options={{ title: 'Verify email' }} />
+      <Stack.Screen name="ResetPassword" component={ResetPassword} options={{ title: 'Reset password' }} />
+      <Stack.Screen name="ChangePassword" component={ChangePassword} options={{ title: 'Change password' }} />
       <Stack.Screen name="Account" component={Account} options={{ title: 'Account & Plan' }} />
       <Stack.Screen name="Subscription" component={Subscription} options={{ headerShown: false }} />
       <Stack.Screen name="Settings" component={Settings} options={{ title: 'Settings' }} />
