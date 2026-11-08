@@ -1,37 +1,48 @@
-const monthlyPlan = Object.freeze({
-  planType: 'monthly',
-  name: 'Monthly Pro',
-  amountMinor: 1000,
-  currency: 'USD',
-  interval: 'MONTH',
-  intervalCount: 1,
-});
+const planDefinitions = Object.freeze([
+  {
+    planType: 'monthly',
+    name: 'Monthly Pro',
+    interval: 'MONTH',
+    intervalCount: 1,
+    amountMinor: 1000,
+    currency: 'usd',
+  },
+  {
+    planType: 'yearly',
+    name: 'Yearly Pro',
+    interval: 'YEAR',
+    intervalCount: 1,
+    amountMinor: 9900,
+    currency: 'usd',
+  },
+]);
 
-const yearlyAmountMinor = 9900;
-
-const yearlyPlan = Object.freeze({
-  planType: 'yearly',
-  name: 'Yearly Pro',
-  amountMinor: yearlyAmountMinor,
-  currency: 'USD',
-  interval: 'YEAR',
-  intervalCount: 1,
-  savingsMinor: monthlyPlan.amountMinor * 12 - yearlyAmountMinor,
-});
-
-const recurringCheckoutEnabled = false;
-const checkoutDisabledReason = 'Google Play Billing is not configured or verified yet. Purchases are unavailable.';
-
-function getPublicSubscriptionPlans() {
+function getPublicSubscriptionPlans(priceByPlan = {}, {
+  recurringCheckoutEnabled = false,
+  checkoutDisabledReason = 'Stripe test-mode configuration is incomplete. Checkout is unavailable.',
+} = {}) {
+  const plans = planDefinitions.map((definition) => {
+    const price = priceByPlan[definition.planType];
+    return {
+      ...definition,
+      amountMinor: Number.isInteger(price?.unit_amount) ? price.unit_amount : definition.amountMinor,
+      currency: typeof price?.currency === 'string' ? price.currency.toUpperCase() : definition.currency.toUpperCase(),
+      ...(Number.isInteger(price?.savingsMinor) ? { savingsMinor: price.savingsMinor } : {}),
+    };
+  });
+  const monthly = plans.find((plan) => plan.planType === 'monthly');
+  const yearly = plans.find((plan) => plan.planType === 'yearly');
+  if (monthly.currency === yearly.currency) {
+    yearly.savingsMinor = (monthly.amountMinor * 12) - yearly.amountMinor;
+  }
   return {
-    plans: [monthlyPlan, yearlyPlan],
+    plans,
     recurringCheckoutEnabled,
-    checkoutDisabledReason,
+    checkoutDisabledReason: recurringCheckoutEnabled ? null : checkoutDisabledReason,
   };
 }
 
 module.exports = {
-  checkoutDisabledReason,
   getPublicSubscriptionPlans,
-  recurringCheckoutEnabled,
+  planDefinitions,
 };

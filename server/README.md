@@ -35,6 +35,28 @@ Remove-Variable accessSecret, envText, utf8NoBom
 
 `CLIENT_ORIGIN` accepts one or more exact browser origins separated by commas, for example `http://localhost:8081`. Native app requests and command-line requests generally do not send a browser `Origin` header; browser requests are allowed only for configured origins.
 
+## Stripe test-mode subscriptions
+
+The app offers Monthly Pro and Yearly Pro through Stripe-hosted Checkout. The backend accepts only an `sk_test_` secret key, active USD recurring test prices, and non-live Stripe events. Never add Stripe secrets to the Expo app, `EXPO_PUBLIC_*` variables, source control, or client requests. The server reports which variable names are missing; it never needs secret values in chat or logs.
+
+In the Stripe Dashboard with **test mode enabled**, create an active recurring USD Price of **$10.00/month** and one of **$99.00/year**, in the same Stripe account as the test secret key. Add their `price_...` IDs to the private backend environment as `STRIPE_MONTHLY_PRICE_ID` and `STRIPE_YEARLY_PRICE_ID`. Set `STRIPE_SECRET_KEY` to a test secret key. The server checks that each Price ID resolves to an active Test-mode Price with the expected amount, currency, and interval before enabling Checkout. The app can show the configured plan amounts when Stripe is unavailable, but Checkout remains disabled until those checks pass. Copy the four variable names from `server/.env.example` into the existing private `server/.env` without replacing that file; fill values only in the private file or deployment secret manager.
+
+For local webhook forwarding, install and authenticate Stripe CLI using Stripe's official instructions, then run:
+
+```powershell
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to http://localhost:4000/api/stripe/webhook
+```
+
+Set `STRIPE_WEBHOOK_SECRET` to the signing secret printed by the currently running CLI listener in the private backend environment, then restart the API so it loads that value. A restarted listener can issue a different secret. In Stripe Dashboard, configure the endpoint `/api/stripe/webhook` (the legacy `/api/subscriptions/webhook` path is also accepted) and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. Use a separate test-mode webhook signing secret for each endpoint/environment. Do not copy secret values into tickets, source files, mobile configuration, or this documentation. Unsigned requests are rejected.
+
+The mobile app opens the hosted Checkout page in the system browser and returns a test-mode Checkout Session ID to the authenticated API. The API retrieves that session directly from Stripe and verifies its account owner, payment status, customer, subscription, and configured Price before syncing it. The Refresh Plan Status action can recover completed sessions created by the app by matching their server-created user metadata and client reference, then performing the same direct verification. The browser return or refresh never grants Pro from client-provided payment data. `GET /api/subscriptions/me` returns backend-authoritative entitlements. Checkout and subscription-management routes require the authenticated user's access token. The optional `POST /api/subscriptions/portal` route requires Customer Portal to be enabled/configured in the Stripe Dashboard; without it, Checkout still works and the API reports that management is unavailable.
+
+The entitlement policy grants Pro only for an unexpired `active` subscription, or a Stripe `canceled` subscription whose paid period has not ended. `past_due`, `unpaid`, `incomplete`, `trialing`, and expired states use Free limits until a verified update makes the subscription eligible again.
+
+Run the backend's automated unit/mocked webhook tests with `npm test` from `server`. They do not contact Stripe or MongoDB and are not an actual Stripe test-mode payment. For an end-to-end test, use Stripe test-mode card details from Stripe's official testing documentation and confirm the signed webhook reaches the server and the user's `/api/subscriptions/me` response changes. No real-money payment or live-mode integration has been tested.
+
+Stripe test Checkout does not establish Google Play billing compliance. For digital subscriptions in a Google Play distributed app, use Google Play Billing unless an applicable alternative-billing program or exception is available and the app has explicitly qualified and enrolled. Verify the current Play policy and target-country rules before release; do not enable Stripe live mode or assume this test integration is suitable for Play production.
+
 ## Gmail support email
 
 The public support form sends messages through the server; SMTP credentials are never included in the Expo app. Copy the SMTP placeholders from `.env.example` into the existing local `server/.env` without replacing that file. Set `SMTP_USER`, `SMTP_FROM`, and `SUPPORT_EMAIL` to the support mailbox already used by the app operator. The example uses Gmail on port 587 with STARTTLS.
@@ -260,7 +282,7 @@ Official references: [Play Billing integration](https://developer.android.com/go
 
 ## Current scope
 
-This project includes optional authentication/profile APIs. Designs and local design quotas remain on-device; the backend retains subscription entitlement evaluation and authenticated download accounting. Google Play subscription purchase verification and lifecycle synchronization remain unimplemented; no subscription can be purchased or activated through the app.
+This project includes optional authentication/profile APIs and Stripe **test-mode-only** subscription Checkout and webhook synchronization. Designs and local design quotas remain on-device; the backend retains subscription entitlement evaluation and authenticated download accounting. Google Play subscription purchase verification and lifecycle synchronization remain unimplemented; do not use Stripe Checkout for a Google Play distributed build unless a currently applicable program explicitly permits it and the app qualifies.
 
 ## Vercel serverless deployment preparation
 

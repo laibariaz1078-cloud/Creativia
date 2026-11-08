@@ -59,7 +59,7 @@ export default function ProfileScreen({ navigation }) {
         setHasToken(signedIn);
         if (!signedIn) {
           setAccount(null);
-          setCurrentPlan('Free plan');
+          setCurrentPlan('Free');
           return;
         }
         try {
@@ -67,12 +67,12 @@ export default function ProfileScreen({ navigation }) {
           try {
             const entitlements = await authApi.getSubscriptionEntitlements();
             if (active) {
-              setCurrentPlan(entitlements?.plan === 'pro'
-                ? `Pro${entitlements.subscription?.planType ? ` · ${entitlements.subscription.planType}` : ''}`
-                : 'Free plan');
+              setCurrentPlan(entitlements?.plan === 'pro' ? 'Pro' : 'Free');
             }
           } catch (_error) {
-            if (active) setCurrentPlan('Could not verify plan');
+            if (active) {
+              setCurrentPlan('Could not verify plan');
+            }
           }
           let accountUser = currentUser;
           let mergedProfile;
@@ -143,7 +143,7 @@ export default function ProfileScreen({ navigation }) {
       const { serverError } = await authApi.logout();
       setAccount(null);
       setHasToken(false);
-      setCurrentPlan('Free plan');
+      setCurrentPlan('Free');
       setAccountError('');
       try {
         setProfile(await getProfile());
@@ -341,9 +341,9 @@ export default function ProfileScreen({ navigation }) {
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
           </TouchableOpacity>
         )}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose profile photo" onPress={choosePhoto} style={{ alignSelf: 'center', minWidth: 100, minHeight: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Choose profile photo" onPress={choosePhoto} style={{ alignSelf: 'center', minWidth: 100, minHeight: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 ,marginTop: 12}}>
           {profile.photoUri ? <Image source={{ uri: profile.photoUri }} style={{ width: 86, height: 86, borderRadius: 43 }} /> : <View style={{ width: 86, height: 86, borderRadius: 43, backgroundColor: '#E8E9FB', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="camera-outline" size={30} color={C.primary} /></View>}
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}><Ionicons name="camera-outline" size={13} color={C.primary} /><Text style={{ color: C.primary, fontSize: 12, fontWeight: '700', marginLeft: 3 }}>Change photo</Text></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}><Ionicons name="camera-outline" size={13} color={C.primary} /><Text style={{ color: C.primary, fontSize: 12, fontWeight: '700', marginLeft: 3 }}>Change poto</Text></View>
         </TouchableOpacity>
         {profileLoading ? (
           <View accessibilityRole="progressbar" style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
@@ -386,7 +386,7 @@ export default function ProfileScreen({ navigation }) {
         )}
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel={`Current plan: ${currentPlan}. Manage subscription`}
+          accessibilityLabel={`Current plan: ${currentPlan}`}
           onPress={() => navigation.navigate('Account')}
           style={styles.planCard}
         >
@@ -395,7 +395,19 @@ export default function ProfileScreen({ navigation }) {
             <Text style={styles.shortcutTitle}>Current plan</Text>
             <Text style={styles.shortcutSubtitle}>{currentPlan}</Text>
           </View>
-          <Text style={styles.manageText}>Manage Subscription</Text>
+          <Ionicons name="chevron-forward" size={18} color={C.muted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Pro Details, View your subscription information"
+          onPress={() => navigation.navigate('ProDetails')}
+          style={styles.designsShortcut}
+        >
+          <View style={styles.shortcutIcon}><Ionicons name="card-outline" size={20} color={C.primary} /></View>
+          <View style={styles.shortcutCopy}>
+            <Text style={styles.shortcutTitle}>Pro Details</Text>
+            <Text style={styles.shortcutSubtitle}>View your subscription information</Text>
+          </View>
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </TouchableOpacity>
         <TouchableOpacity
@@ -427,5 +439,4 @@ const styles = {
   shortcutCopy: { flex: 1 },
   shortcutTitle: { color: C.text, fontSize: 14, fontWeight: '700' },
   shortcutSubtitle: { color: C.muted, fontSize: 12, marginTop: 3 },
-  manageText: { color: C.accent, fontSize: 11, fontWeight: '700', marginRight: 5 },
 };

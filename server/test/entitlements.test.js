@@ -32,6 +32,8 @@ test('only an unexpired active subscription grants Pro status', () => {
     currentPeriodEnd: future,
   };
   assert.equal(isActiveSubscription(active, now), true);
+  assert.equal(isActiveSubscription({ ...active, provider: 'stripe', status: 'canceled' }, now), true);
+  assert.equal(isActiveSubscription({ ...active, provider: 'stripe', status: 'past_due' }, now), false);
   assert.equal(isActiveSubscription({ ...active, currentPeriodEnd: now }, now), false);
   assert.equal(isActiveSubscription({ ...active, currentPeriodEnd: new Date(now.getTime() - 1) }, now), false);
   assert.equal(isActiveSubscription({ ...active, currentPeriodStart: future }, now), false);

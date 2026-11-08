@@ -3,6 +3,7 @@
     "name": "CustomStudio App",
     "slug": "customapp-studio",
     "version": "1.0.0",
+    "scheme": "customstudio",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/branding/app-icon.png",

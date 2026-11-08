@@ -14,6 +14,7 @@ import Profile from '../screens/ProfileScreen';
 import Account from '../screens/AccountPlanScreen';
 import AuthScreen from '../screens/AuthScreen';
 import Subscription from '../screens/SubscriptionScreen';
+import ProDetails from '../screens/ProDetailsScreen';
 import HowToUse from '../screens/HowToUseScreen';
 import FAQ from '../screens/FAQScreen';
 import About from '../screens/AboutScreen';
@@ -52,6 +53,7 @@ export default function AppNavigator() {
       <Stack.Screen name="ChangePassword" component={ChangePassword} options={{ title: 'Change password' }} />
       <Stack.Screen name="LinkGoogleAccount" component={LinkGoogleAccount} options={{ title: 'Link Google sign-in' }} />
       <Stack.Screen name="Account" component={Account} options={{ title: 'Account & Plan' }} />
+      <Stack.Screen name="ProDetails" component={ProDetails} options={{ title: 'Pro Details' }} />
       <Stack.Screen name="Subscription" component={Subscription} options={{ headerShown: false }} />
       <Stack.Screen name="Settings" component={Settings} options={{ title: 'Settings' }} />
       <Stack.Screen name="HowToUse" component={HowToUse} options={{ title: 'How to Use' }} />

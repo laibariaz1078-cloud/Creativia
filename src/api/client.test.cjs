@@ -343,7 +343,7 @@ test('subscription plan catalog is fetched from the backend without authenticati
       { planType: 'yearly', amountMinor: 9900, currency: 'USD', interval: 'YEAR', intervalCount: 1, savingsMinor: 2100 },
     ],
     recurringCheckoutEnabled: false,
-    checkoutDisabledReason: 'Google Play Billing is not configured or verified yet. Purchases are unavailable.',
+    checkoutDisabledReason: 'Stripe test-mode prices are not configured. Purchases are unavailable.',
   };
   const client = createApiClient({
     apiBaseUrl: 'http://10.0.2.2:4000',
@@ -378,6 +378,46 @@ test('subscription entitlement access uses the authenticated account endpoint', 
   assert.deepEqual(await client.getSubscriptionEntitlements(), entitlements);
   assert.equal(request.url.endsWith('/api/subscriptions/me'), true);
   assert.equal(request.options.headers.Authorization, 'Bearer access-token');
+});
+
+test('checkout sends only the selected plan and portal access is authenticated', async () => {
+  const secureStore = makeSecureStore();
+  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
+  const calls = [];
+  const client = createApiClient({
+    apiBaseUrl: 'http://10.0.2.2:4000',
+    secureStore,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, url.endsWith('/checkout/complete') || url.endsWith('/subscriptions/refresh')
+        ? { synced: true, entitlements: { plan: 'pro' } }
+        : { url: 'https://checkout.stripe.test/session' });
+    },
+  });
+
+  assert.deepEqual(await client.createCheckoutSession('yearly'), {
+    url: 'https://checkout.stripe.test/session',
+  });
+  assert.deepEqual(await client.completeCheckoutSession('cs_test_session123'), {
+    synced: true,
+    entitlements: { plan: 'pro' },
+  });
+  assert.deepEqual(await client.refreshSubscription(), {
+    synced: true,
+    entitlements: { plan: 'pro' },
+  });
+  assert.deepEqual(await client.createCustomerPortalSession(), {
+    url: 'https://checkout.stripe.test/session',
+  });
+  assert.equal(calls[0].url.endsWith('/api/subscriptions/checkout'), true);
+  assert.equal(calls[1].url.endsWith('/api/subscriptions/checkout/complete'), true);
+  assert.deepEqual(JSON.parse(calls[1].options.body), { sessionId: 'cs_test_session123' });
+  assert.equal(calls[2].url.endsWith('/api/subscriptions/refresh'), true);
+  assert.deepEqual(JSON.parse(calls[2].options.body), {});
+  assert.deepEqual(JSON.parse(calls[0].options.body), { planType: 'yearly' });
+  assert.equal(calls[3].url.endsWith('/api/subscriptions/portal'), true);
+  assert.deepEqual(JSON.parse(calls[3].options.body), {});
+  assert.ok(calls.every((call) => call.options.headers.Authorization));
 });
 
 test('download reservation and completion calls require authenticated account requests', async () => {

@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "test:api": "node --test src/api/client.test.cjs src/utils/profileData.test.cjs src/utils/downloadLedger.test.cjs src/utils/designQuota.test.cjs src/utils/entitlements.test.cjs",
-    "test": "npm run test:api && node --test src/storage/privacyAcknowledgement.test.cjs src/navigation/backNavigation.test.cjs src/storage/designPersistence.test.cjs src/components/Toast.test.cjs src/components/toastQueue.test.cjs src/utils/supportMessages.test.cjs src/editor/editorState.test.cjs"
+    "test": "npm run test:api && node --test src/storage/privacyAcknowledgement.test.cjs src/navigation/backNavigation.test.cjs src/storage/designPersistence.test.cjs src/components/Toast.test.cjs src/components/toastQueue.test.cjs src/utils/supportMessages.test.cjs src/utils/stripeCheckoutReturn.test.cjs src/screens/proDetails.test.cjs src/editor/editorState.test.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "~14.0.4",
@@ -25,6 +25,7 @@
     "expo-secure-store": "~14.0.1",
     "expo-sharing": "~13.0.1",
     "expo-status-bar": "~2.0.1",
+    "expo-web-browser": "~14.0.2",
     "react": "18.3.1",
     "react-native": "0.76.9",
     "react-native-safe-area-context": "4.12.0",

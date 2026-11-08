@@ -12,6 +12,11 @@ const subscriptionSchema = new mongoose.Schema({
     enum: ['monthly', 'yearly'],
     required: true,
   },
+  billingInterval: {
+    type: String,
+    enum: ['month', 'year'],
+    default: null,
+  },
   amount: {
     type: Number,
     required: true,
@@ -24,19 +29,39 @@ const subscriptionSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'active', 'past_due', 'canceled', 'expired'],
+    enum: [
+      'pending',
+      'active',
+      'past_due',
+      'canceled',
+      'expired',
+      'incomplete',
+      'incomplete_expired',
+      'trialing',
+      'unpaid',
+      'paused',
+    ],
     required: true,
     default: 'pending',
   },
   provider: {
     type: String,
-    enum: ['safepay', 'google_play'],
+    enum: ['safepay', 'google_play', 'stripe'],
     required: true,
   },
   providerSubscriptionId: {
     type: String,
     default: null,
   },
+  providerCustomerId: {
+    type: String,
+    default: null,
+  },
+  providerCheckoutSessionId: {
+    type: String,
+    default: null,
+  },
+  startedAt: { type: Date, default: null },
   currentPeriodStart: { type: Date, default: null },
   currentPeriodEnd: { type: Date, default: null },
   cancelAtPeriodEnd: { type: Boolean, default: false },

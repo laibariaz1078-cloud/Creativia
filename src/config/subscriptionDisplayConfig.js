@@ -1,7 +1,7 @@
 export const SUBSCRIPTION_DISPLAY_PLANS = Object.freeze({
-  free: Object.freeze({ price: 0, period: 'forever' }),
-  monthly: Object.freeze({ price: 299, period: 'month' }),
-  yearly: Object.freeze({ price: 2499, period: 'year' }),
+  free: Object.freeze({ amountMinor: 0, currency: 'USD', interval: 'FOREVER' }),
+  monthly: Object.freeze({ amountMinor: 1000, currency: 'USD', interval: 'MONTH' }),
+  yearly: Object.freeze({ amountMinor: 9900, currency: 'USD', interval: 'YEAR' }),
 });
 
 export const SUBSCRIPTION_FEATURES = Object.freeze([
@@ -12,6 +12,6 @@ export const SUBSCRIPTION_FEATURES = Object.freeze([
 ]);
 
 export const YEARLY_SAVINGS = (
-  SUBSCRIPTION_DISPLAY_PLANS.monthly.price * 12
-  - SUBSCRIPTION_DISPLAY_PLANS.yearly.price
+  SUBSCRIPTION_DISPLAY_PLANS.monthly.amountMinor * 12
+  - SUBSCRIPTION_DISPLAY_PLANS.yearly.amountMinor
 );

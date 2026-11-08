@@ -1,6 +1,7 @@
 const Subscription = require('../models/Subscription');
 const { FREE_DOWNLOAD_LIMIT, getAccountDownloadUsage } = require('./downloadUsageService');
-const { getPublicSubscriptionPlans } = require('../config/subscriptionPlans');
+const { planDefinitions } = require('../config/subscriptionPlans');
+const { getStripeConfiguration } = require('./stripeBillingService');
 
 const FREE_DESIGN_LIMIT = 5;
 const EDITOR_ACCESS = Object.freeze({
@@ -13,9 +14,10 @@ const EDITOR_ACCESS = Object.freeze({
 
 function isActiveSubscription(subscription, now = new Date()) {
   return Boolean(subscription
-    && subscription.status === 'active'
+    && (subscription.status === 'active'
+      || (subscription.provider === 'stripe' && subscription.status === 'canceled'))
     && ['monthly', 'yearly'].includes(subscription.planType)
-    && ['safepay', 'google_play'].includes(subscription.provider)
+    && ['safepay', 'google_play', 'stripe'].includes(subscription.provider)
     && subscription.currency === 'USD'
     && subscription.currentPeriodStart instanceof Date
     && subscription.currentPeriodStart <= now
@@ -26,40 +28,66 @@ function isActiveSubscription(subscription, now = new Date()) {
 async function getAccountEntitlements(userId, now = new Date(), session = null) {
   let subscriptionQuery = Subscription.findOne({
     userId,
-    status: 'active',
-    provider: { $in: ['safepay', 'google_play'] },
+    provider: { $in: ['safepay', 'google_play', 'stripe'] },
     currency: 'USD',
     currentPeriodStart: { $lte: now },
     currentPeriodEnd: { $gt: now },
+    $or: [
+      { status: 'active' },
+      { provider: 'stripe', status: 'canceled' },
+    ],
   }).sort({ currentPeriodEnd: -1 });
+  let latestSubscriptionQuery = Subscription.findOne({ userId })
+    .sort({ currentPeriodEnd: -1, updatedAt: -1 });
   if (session) {
     subscriptionQuery = subscriptionQuery.session(session);
+    latestSubscriptionQuery = latestSubscriptionQuery.session(session);
   }
-  let subscription;
+  let eligibleSubscription;
+  let latestSubscription;
   let downloadUsage;
   if (session) {
-    subscription = await subscriptionQuery.lean();
+    [eligibleSubscription, latestSubscription] = await Promise.all([
+      subscriptionQuery.lean(),
+      latestSubscriptionQuery.lean(),
+    ]);
     downloadUsage = await getAccountDownloadUsage(userId, now, session);
   } else {
-    [subscription, downloadUsage] = await Promise.all([
+    [eligibleSubscription, latestSubscription, downloadUsage] = await Promise.all([
       subscriptionQuery.lean(),
+      latestSubscriptionQuery.lean(),
       getAccountDownloadUsage(userId, now),
     ]);
   }
-  const catalog = getPublicSubscriptionPlans();
-  const isPro = isActiveSubscription(subscription, now);
-  const plans = Object.fromEntries(catalog.plans.map((plan) => [plan.planType, plan]));
-  const currentPlan = isPro ? plans[subscription.planType] : null;
+  const isPro = isActiveSubscription(eligibleSubscription, now);
+  const subscription = isPro ? eligibleSubscription : latestSubscription;
+  const definition = subscription && planDefinitions.find((plan) => plan.planType === subscription.planType);
+  const subscriptionStatus = subscription
+    && subscription.status === 'active'
+    && subscription.currentPeriodEnd instanceof Date
+    && subscription.currentPeriodEnd <= now
+    ? 'expired'
+    : subscription?.status || null;
+  const currentPlan = isPro && definition ? {
+    ...definition,
+    amountMinor: Math.round(subscription.amount * 100),
+    currency: subscription.currency,
+  } : null;
+  const stripeConfig = getStripeConfiguration();
   return {
     plan: isPro ? 'pro' : 'free',
-    subscription: isPro ? {
+    subscription: subscription ? {
       planType: subscription.planType,
-      status: subscription.status,
+      billingInterval: subscription.billingInterval
+        || (subscription.planType === 'yearly' ? 'year' : 'month'),
+      status: subscriptionStatus,
       amount: subscription.amount,
       currency: subscription.currency,
+      startedAt: subscription.startedAt || subscription.currentPeriodStart,
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+      provider: subscription.provider,
     } : null,
     limits: {
       templatesPerCategory: null,
@@ -78,7 +106,7 @@ async function getAccountEntitlements(userId, now = new Date(), session = null) 
       ...EDITOR_ACCESS,
     },
     currentPlan,
-    checkoutEnabled: catalog.recurringCheckoutEnabled,
+    checkoutEnabled: stripeConfig.enabled,
   };
 }
 

@@ -1,5 +1,11 @@
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
+for (const name of [
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'STRIPE_MONTHLY_PRICE_ID',
+  'STRIPE_YEARLY_PRICE_ID',
+]) process.env[name] = '';
 const app = require('../src/app');
 const { getPublicSubscriptionPlans } = require('../src/config/subscriptionPlans');
 
@@ -16,7 +22,7 @@ after(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-test('backend plan catalog contains the configured monthly and yearly prices in minor units', () => {
+test('backend plan catalog lists configured monthly and yearly display prices', () => {
   const catalog = getPublicSubscriptionPlans();
   assert.deepEqual(catalog.plans.map(({ planType, amountMinor, currency, interval, intervalCount }) => ({
     planType, amountMinor, currency, interval, intervalCount,
@@ -26,18 +32,35 @@ test('backend plan catalog contains the configured monthly and yearly prices in 
   ]);
   assert.equal(catalog.plans[1].savingsMinor, 2100);
   assert.equal(catalog.recurringCheckoutEnabled, false);
-  assert.match(catalog.checkoutDisabledReason, /unavailable/i);
+  assert.match(catalog.checkoutDisabledReason, /stripe test-mode configuration is incomplete/i);
 });
 
 test('public plan catalog is readable without credentials and does not expose a checkout endpoint', async () => {
   const response = await fetch(`${baseUrl}/api/subscriptions/plans`);
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.deepEqual(body, getPublicSubscriptionPlans());
+  assert.deepEqual(body.plans, getPublicSubscriptionPlans().plans);
+  assert.deepEqual(body.plans.map(({ planType, amountMinor, currency }) => ({ planType, amountMinor, currency })), [
+    { planType: 'monthly', amountMinor: 1000, currency: 'USD' },
+    { planType: 'yearly', amountMinor: 9900, currency: 'USD' },
+  ]);
+  assert.equal(body.recurringCheckoutEnabled, false);
+  assert.match(body.checkoutDisabledReason, /STRIPE_/);
   assert.equal(JSON.stringify(body).includes('secret'), false);
 
   const checkout = await fetch(`${baseUrl}/api/subscriptions/checkout`, { method: 'POST' });
-  assert.equal(checkout.status, 404);
+  assert.equal(checkout.status, 401);
+});
+
+test('Stripe webhook remains reachable at configured and legacy endpoint paths', async () => {
+  for (const path of ['/api/stripe/webhook', '/api/subscriptions/webhook']) {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.notEqual(response.status, 404, `${path} must be mounted`);
+  }
 });
 
 test('account entitlements require authentication and cannot be set by client request', async () => {

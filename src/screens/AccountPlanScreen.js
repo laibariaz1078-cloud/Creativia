@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as WebBrowser from 'expo-web-browser';
 import * as FileSystem from 'expo-file-system';
 import { C, Primary } from '../components/ui';
 import BottomTabs from '../components/BottomTabs';
@@ -15,8 +16,10 @@ import {
 } from '../storage/designs';
 import { countUniqueDesigns } from '../utils/designQuota.cjs';
 import * as authApi from '../api/client';
+import { SUBSCRIPTION_DISPLAY_PLANS } from '../config/subscriptionDisplayConfig';
 
 function formatPrice(amountMinor, currency) {
+  if (!Number.isInteger(amountMinor) || typeof currency !== 'string') return 'Price unavailable';
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amountMinor / 100);
 }
 
@@ -24,6 +27,14 @@ function intervalLabel(interval) {
   if (interval === 'MONTH') return 'month';
   if (interval === 'YEAR') return 'year';
   return interval.toLowerCase();
+}
+
+function getDisplayPlans(planCatalog) {
+  if (planCatalog?.plans?.length) return planCatalog.plans;
+  return ['monthly', 'yearly'].map((planType) => ({
+    planType,
+    ...SUBSCRIPTION_DISPLAY_PLANS[planType],
+  }));
 }
 
 export default function AccountPlanScreen({ navigation }) {
@@ -34,6 +45,8 @@ export default function AccountPlanScreen({ navigation }) {
   const [planCatalogFailed, setPlanCatalogFailed] = useState(false);
   const [entitlements, setEntitlements] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [subscriptionRefreshing, setSubscriptionRefreshing] = useState(false);
   const refresh = useCallback(async () => {
     try {
       const [designs, exports, bytes, downloads] = await Promise.all([listDesigns(), getExportCount(), getStorageUsage(), getLocalDownloadUsage()]);
@@ -47,6 +60,19 @@ export default function AccountPlanScreen({ navigation }) {
       setSignedIn(false);
       Alert.alert('Could not check account status', error.message || String(error));
     }
+    let subscriptionRefreshError = null;
+    let refreshedEntitlements = null;
+    setSubscriptionRefreshing(true);
+    try {
+      if (await authApi.hasAccessToken()) {
+        const result = await authApi.refreshSubscription();
+        refreshedEntitlements = result?.entitlements || null;
+      }
+    } catch (error) {
+      subscriptionRefreshError = error;
+    } finally {
+      setSubscriptionRefreshing(false);
+    }
     setPlanCatalogLoading(true);
     setPlanCatalogFailed(false);
     try {
@@ -58,9 +84,12 @@ export default function AccountPlanScreen({ navigation }) {
       setPlanCatalogLoading(false);
     }
     try {
-      setEntitlements(await authApi.getSubscriptionEntitlements());
+      setEntitlements(refreshedEntitlements || await authApi.getSubscriptionEntitlements());
     } catch (_error) {
       setEntitlements(null);
+    }
+    if (subscriptionRefreshError) {
+      Alert.alert('Could not refresh subscription', subscriptionRefreshError.message || 'Check your connection and try again.');
     }
   }, []);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
@@ -93,12 +122,38 @@ export default function AccountPlanScreen({ navigation }) {
     } },
   ]);
   const mb = (usage.bytes / (1024 * 1024)).toFixed(2);
+  const displayPlans = getDisplayPlans(planCatalog);
+  const manageSubscription = async () => {
+    setPortalBusy(true);
+    try {
+      const { url } = await authApi.createCustomerPortalSession();
+      if (typeof url !== 'string' || !/^https:\/\//i.test(url)) {
+        throw new Error('The account service did not return a valid Stripe Portal URL.');
+      }
+      await WebBrowser.openAuthSessionAsync(url, 'customstudio://subscription-return');
+      await refresh();
+    } catch (error) {
+      Alert.alert('Could not open subscription management', error.message || String(error));
+    } finally {
+      setPortalBusy(false);
+    }
+  };
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 24 }}>
         <Text style={{ fontSize: 24, fontWeight: '800', color: C.text }}>Upgrade to Pro</Text>
         <Primary title="Choose your plan" icon="sparkles-outline" style={{ marginTop: 12 }} onPress={() => navigation.navigate('Subscription')} />
+        {signedIn ? (
+          <Primary
+            title={subscriptionRefreshing ? 'Refreshing plan status' : 'Refresh plan status'}
+            icon="refresh-outline"
+            style={{ marginTop: 8 }}
+            loading={subscriptionRefreshing}
+            disabled={subscriptionRefreshing}
+            onPress={refresh}
+          />
+        ) : null}
         <View style={{ flexDirection: 'row', marginTop: 14 }}>
           <View style={{ flex: 1, padding: 14, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: C.primary, marginRight: 7 }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: C.text }}>Free</Text>
@@ -114,8 +169,8 @@ export default function AccountPlanScreen({ navigation }) {
             <Text style={{ fontSize: 17, fontWeight: '800', color: C.text }}>Pro {entitlements?.plan === 'pro' ? '· Active' : ''}</Text>
             <Text style={{ color: C.muted, marginTop: 8 }}>Unlimited saved designs and downloads</Text>
             <Text style={{ color: C.muted, marginTop: 4 }}>All templates and editor tools</Text>
-            <Text style={{ color: C.muted, marginTop: 8 }}>Planned subscription pricing</Text>
-            {planCatalog?.plans?.map((plan) => (
+            <Text style={{ color: C.muted, marginTop: 8 }}>Monthly and yearly Pro</Text>
+            {displayPlans.map((plan) => (
               <View key={plan.planType} style={{ marginTop: 10 }}>
                 <Text style={{ color: C.text, fontWeight: '700' }}>
                   {formatPrice(plan.amountMinor, plan.currency)} / {intervalLabel(plan.interval)}
@@ -128,24 +183,38 @@ export default function AccountPlanScreen({ navigation }) {
               </View>
             ))}
             {planCatalogLoading ? <Text style={{ color: C.muted, marginTop: 8 }}>Loading plan prices...</Text> : null}
-            {planCatalogFailed ? <Text style={{ color: C.muted, marginTop: 8 }}>Could not load plan prices. Google Play purchases remain unavailable.</Text> : null}
+            {planCatalogFailed ? <Text style={{ color: C.muted, marginTop: 8 }}>Could not load plan prices. Check your connection and try again.</Text> : null}
           </View>
         </View>
-        <View accessibilityRole="summary" style={{ backgroundColor: '#FFF8E7', borderRadius: 12, padding: 12, marginTop: 16 }}>
-          <Text style={{ color: C.text, fontWeight: '700' }}>Google Play purchases are not available yet</Text>
-          <Text style={{ color: C.muted, marginTop: 4 }}>
-            {planCatalog?.checkoutDisabledReason || 'Google Play products and purchase verification are not configured. No payment or Pro access is enabled.'}
+        {/* <View accessibilityRole="summary" style={{ backgroundColor: '#FFF8E7', borderRadius: 12, padding: 12, marginTop: 16 }}>
+          <Text style={{ color: C.text, fontWeight: '700' }}>
+            {planCatalog?.recurringCheckoutEnabled ? 'Stripe test-mode checkout' : 'Checkout unavailable'}
           </Text>
-        </View>
+          <Text style={{ color: C.muted, marginTop: 4 }}>
+            {planCatalog?.recurringCheckoutEnabled
+              ? 'Test payments only. Pro is enabled only after a verified Stripe subscription event.'
+              : planCatalog?.checkoutDisabledReason || 'Stripe Test-mode prices are not verified. No payment or Pro access is enabled.'}
+          </Text>
+        </View> */}
         <Text style={{ color: C.muted, marginTop: 14 }}>
           {entitlements?.plan === 'pro'
-            ? `Active ${entitlements.subscription.planType} subscription on this account. Status: ${entitlements.subscription.status}.`
+            ? `${entitlements.subscription.planType === 'yearly' ? 'Yearly' : 'Monthly'} Pro on this account. Status: ${entitlements.subscription.status}.`
             : signedIn && !entitlements
               ? 'Could not verify account plan. Reconnect and refresh; plan prices do not grant Pro.'
               : 'No active subscription is connected to this account. Pro access is not activated by viewing plan prices.'}
         </Text>
         <Text style={{ color: C.muted, marginTop: 5 }}>All templates and editor tools are included on Free and Pro. Pro adds unlimited saved designs and downloads.</Text>
-        <Text style={{ color: C.muted, marginTop: 5 }}>Displayed USD amounts are planned price targets. Google Play must be configured before purchases or localized store pricing are available.</Text>
+        <Text style={{ color: C.muted, marginTop: 5 }}>Plan prices are $10.00 per month and $99.00 per year. Checkout remains unavailable until matching active Stripe Test-mode prices are verified.</Text>
+        {entitlements?.subscription?.provider === 'stripe' ? (
+          <Primary
+            title={portalBusy ? 'Opening subscription management' : 'Manage subscription'}
+            icon="card-outline"
+            style={{ marginTop: 14 }}
+            loading={portalBusy}
+            disabled={portalBusy}
+            onPress={manageSubscription}
+          />
+        ) : null}
         <Text style={{ fontSize: 18, fontWeight: '800', color: C.text, marginTop: 24, marginBottom: 10 }}>Local usage</Text>
         {[['Saved designs', entitlements?.plan === 'pro' ? `${usage.designs} (unlimited)` : `${usage.designs} / ${FREE_DESIGN_LIMIT}`], ['Exports completed', String(usage.exports)], ['Storage used', `${mb} MB`]].map(([label, value]) => (
           <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderColor: C.border }}>

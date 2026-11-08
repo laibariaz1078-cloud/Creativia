@@ -218,6 +218,30 @@ function createApiClient({
     async getSubscriptionPlans() {
       return send('/api/subscriptions/plans');
     },
+    async createCheckoutSession(planType) {
+      return authenticatedRequest('/api/subscriptions/checkout', {
+        method: 'POST',
+        body: { planType },
+      });
+    },
+    async completeCheckoutSession(sessionId) {
+      return authenticatedRequest('/api/subscriptions/checkout/complete', {
+        method: 'POST',
+        body: { sessionId },
+      });
+    },
+    async refreshSubscription() {
+      return authenticatedRequest('/api/subscriptions/refresh', {
+        method: 'POST',
+        body: {},
+      });
+    },
+    async createCustomerPortalSession() {
+      return authenticatedRequest('/api/subscriptions/portal', {
+        method: 'POST',
+        body: {},
+      });
+    },
     async getSupportConfig() {
       return send('/api/support/config');
     },
@@ -290,6 +314,10 @@ module.exports = {
   updateCurrentUser: (profile) => getDefaultClient().updateCurrentUser(profile),
   deleteAccount: (password) => getDefaultClient().deleteAccount(password),
   getSubscriptionPlans: () => getDefaultClient().getSubscriptionPlans(),
+  createCheckoutSession: (planType) => getDefaultClient().createCheckoutSession(planType),
+  completeCheckoutSession: (sessionId) => getDefaultClient().completeCheckoutSession(sessionId),
+  refreshSubscription: () => getDefaultClient().refreshSubscription(),
+  createCustomerPortalSession: () => getDefaultClient().createCustomerPortalSession(),
   getSupportConfig: () => getDefaultClient().getSupportConfig(),
   sendSupportMessage: (message) => getDefaultClient().sendSupportMessage(message),
   getSubscriptionEntitlements: () => getDefaultClient().getSubscriptionEntitlements(),
