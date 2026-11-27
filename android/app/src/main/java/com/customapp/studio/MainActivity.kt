@@ -1,4 +1,4 @@
-package com.customapp.studio
+package com.Custom.studio
 
 import android.os.Build
 import android.os.Bundle

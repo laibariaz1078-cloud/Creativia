@@ -50,7 +50,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.brandLockup}>
             <View style={styles.brandMark}><Ionicons name="color-palette-outline" size={22} color="#FFFFFF" /></View>
             <View>
-              <Text style={styles.brandName}>CustomApp</Text>
+              <Text style={styles.brandName}>Custom</Text>
               <Text style={styles.brandCaption}>STUDIO</Text>
             </View>
           </View>
@@ -66,10 +66,10 @@ export default function HomeScreen({ navigation }) {
 
         <View style={styles.intro}>
           <Text style={styles.eyebrow}>YOUR CREATIVE WORKSPACE</Text>
-          { <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>Make something{'\n'}memorable.</Text>
-          /*<Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Thoughtful designs, made entirely your own.</Text> */}
-          {/* <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>One App.{'\n'}Three Creative Studios.</Text> */}
-  <Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Three creative tools. One seamless experience.</Text>
+          <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>Make something{'\n'}memorable.</Text>
+          <Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Thoughtful designs, made entirely your own.</Text>
+
+          {/* <Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Three creative tools. One seamless experience.</Text> */}
         </View>
 
         <TouchableOpacity
@@ -115,7 +115,7 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.sectionHeading}>
           <View>
             <Text style={styles.sectionKicker}>MAKE IT YOURS</Text>
-            <Text style={uiStyles.sectionTitle}>Choose Your Style</Text>
+            <Text style={uiStyles.sectionTitle}>Choose Your Creativity</Text>
           </View>
         </View>
         <View style={styles.categoryList}>

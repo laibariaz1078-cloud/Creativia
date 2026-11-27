@@ -18,13 +18,13 @@ export default function AboutScreen({ navigation }) {
     <InfoPage>
       <View style={styles.brandCard}>
         <View style={styles.brandMark}><Ionicons name="color-palette-outline" size={31} color="#FFFFFF" /></View>
-        <Text style={styles.brandName}>CustomApp Studio</Text>
+        <Text style={styles.brandName}>Custom Studio</Text>
         <Text style={styles.version}>Version {version}</Text>
       </View>
       <InfoHero
         eyebrow="DESIGN, MADE PERSONAL"
         title="Ideas into polished designs"
-        description="CustomApp Studio helps you create professional resumes, business cards and invitations using customizable templates and easy-to-use design tools."
+        description="Custom Studio helps you create professional resumes, business cards and invitations using customizable templates and easy-to-use design tools."
         icon="sparkles-outline"
       />
       <InfoCard title="What you can create" icon="grid-outline">
@@ -54,7 +54,7 @@ export default function AboutScreen({ navigation }) {
         style={{ marginTop: SPACE.sm, backgroundColor: C.accent }}
         onPress={() => navigation.navigate('ContactUs')}
       />
-      <Text style={styles.copyright}>© {new Date().getFullYear()} CustomApp Studio</Text>
+      <Text style={styles.copyright}>© {new Date().getFullYear()} Custom Studio</Text>
     </InfoPage>
   );
 }

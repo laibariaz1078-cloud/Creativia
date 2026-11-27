@@ -50,19 +50,19 @@ export default function LegalDocumentScreen({ route, navigation }) {
       {isFirstLaunchAcknowledgement && (
         <View style={{ backgroundColor: '#EFF2F6', borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md }}>
           <Text style={{ color: C.text, fontSize: TYPE.body, lineHeight: 22, fontWeight: '700' }}>
-            Please review the complete Privacy Policy before using CustomApp Studio.
+            Please review the complete Privacy Policy before using Custom Studio.
           </Text>
         </View>
       )}
       {isPrivacy && (
         <View style={{ backgroundColor: C.card, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: C.border, padding: SPACE.md, marginBottom: SPACE.sm }}>
           <Text style={{ color: C.text, fontSize: TYPE.title, lineHeight: 34, fontWeight: '800' }}>Privacy Policy</Text>
-          <Text style={{ color: C.primary, fontSize: TYPE.bodyEmphasis, fontWeight: '700', marginTop: SPACE.xxs }}>CustomApp Studio</Text>
+          <Text style={{ color: C.primary, fontSize: TYPE.bodyEmphasis, fontWeight: '700', marginTop: SPACE.xxs }}>Custom Studio</Text>
           <Text style={{ color: C.muted, fontSize: TYPE.caption, lineHeight: 19, marginTop: SPACE.xs }}>
             Version {LEGAL_VERSION} · Effective {LEGAL_EFFECTIVE_DATE}
           </Text>
           <Text style={{ color: C.muted, fontSize: TYPE.body, lineHeight: 22, marginTop: SPACE.md }}>
-            This policy explains what information CustomApp Studio keeps on your device and what is processed by its account services.
+            This policy explains what information Custom Studio keeps on your device and what is processed by its account services.
           </Text>
         </View>
       )}

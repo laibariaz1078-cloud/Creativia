@@ -2,7 +2,7 @@
   "name": "customstudio-app-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Standalone API server for CustomApp Studio",
+  "description": "Standalone API server for Custom Studio",
   "main": "src/app.js",
   "scripts": {
     "start": "node local-server.js",

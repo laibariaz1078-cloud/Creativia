@@ -13,10 +13,14 @@ const aiRoutes = require('./routes/aiRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 
-const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
+const configuredOrigins = (process.env.CLIENT_ORIGIN || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+const developmentOrigins = process.env.NODE_ENV !== 'production'
+  ? ['http://localhost:8081', 'http://localhost:8082', 'http://localhost:8083']
+  : [];
+const allowedOrigins = new Set([...configuredOrigins, ...developmentOrigins]);
 
 const app = express();
 
@@ -25,7 +29,7 @@ app.use(helmet());
 app.use(cors({
   credentials: true,
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (!origin || allowedOrigins.has(origin)) {
       callback(null, true);
       return;
     }

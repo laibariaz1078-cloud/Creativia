@@ -63,7 +63,7 @@ export const TERMS_SECTIONS = [
   {
     title: 'Using the app',
     paragraphs: [
-      'You may use CustomApp Studio to create resumes, business cards, invitations, and other supported designs for lawful purposes. Do not misuse the service, interfere with its operation, or use it to violate another person’s rights or applicable law.',
+      'You may use Custom Studio to create resumes, business cards, invitations, and other supported designs for lawful purposes. Do not misuse the service, interfere with its operation, or use it to violate another person’s rights or applicable law.',
       'You are responsible for the information, photos, and other material you enter or select, including having the rights and permissions needed to use it.',
     ],
   },

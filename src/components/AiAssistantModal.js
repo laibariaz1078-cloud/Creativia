@@ -160,7 +160,7 @@ export default function AiAssistantModal({
       const result = await testConnection();
       Alert.alert(
         'Connection successful',
-        result?.ok ? 'The CustomApp API server is reachable.' : 'The API responded without confirming its health.',
+        result?.ok ? 'The Custom API server is reachable.' : 'The API responded without confirming its health.',
       );
     } catch (requestError) {
       Alert.alert('Connection failed', requestError?.message || 'The API health check failed.');
@@ -210,7 +210,7 @@ export default function AiAssistantModal({
       } else if (code === 'INVALID_ACCESS_TOKEN') {
         setError('Your sign-in has expired. Please sign in again.');
       } else if (code === 'API_SERVER_UNREACHABLE') {
-        setError('Could not reach the CustomApp API server.');
+        setError('Could not reach the Custom API server.');
       } else if (code === 'API_REQUEST_TIMEOUT') {
         setError('The API request timed out. The Render server may still be waking up; please try again.');
       } else if (code === 'API_NO_INTERNET') {

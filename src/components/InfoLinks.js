@@ -8,7 +8,7 @@ export const SETTINGS_INFO_LINKS = [
   { route: 'HowToUse', label: 'How to Use', subtitle: 'Quick guides for creating and saving', icon: 'book-outline', tint: '#EAF2F0', color: '#34776F' },
   { route: 'FAQ', label: 'Frequently Asked Questions', subtitle: 'Answers about designs, exports and plans', icon: 'help-circle-outline', tint: '#F0EFFB', color: C.accent },
   { route: 'ContactUs', label: 'Contact Us', subtitle: 'Get help or share feedback', icon: 'mail-outline', tint: '#F5F0E7', color: C.premium },
-  { route: 'About', label: 'About CustomApp Studio', subtitle: 'Learn about the app and its features', icon: 'information-circle-outline', tint: '#EFF2F6', color: C.primary },
+  { route: 'About', label: 'About Custom Studio', subtitle: 'Learn about the app and its features', icon: 'information-circle-outline', tint: '#EFF2F6', color: C.primary },
 ];
 
 export const PROFILE_HELP_LINKS = [

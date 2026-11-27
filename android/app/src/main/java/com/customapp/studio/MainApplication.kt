@@ -1,4 +1,4 @@
-package com.customapp.studio
+package com.Custom.studio
 
 import android.app.Application
 import android.content.res.Configuration

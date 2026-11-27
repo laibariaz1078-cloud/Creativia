@@ -1,6 +1,6 @@
 # Supabase Migration: Architecture Audit and Gated Plan
 
-**Project:** CustomApp Studio
+**Project:** Custom Studio
 **Audit phase:** Phase 1 plus authorized read-only inventory and backup/restore smoke test
 **Scope:** Source review, read-only Mongo inventory, private backup, and isolated restore test
 **Implementation, migration, and deployment:** Not performed

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { ApiClientError, createApiClient } = require('./client');
-const PREVIEW_API_URL = 'https://boats-legislation-employment-whether.trycloudflare.com';
+const PREVIEW_API_URL = 'https://schedule-throat-motels-eco.trycloudflare.com';
 const SUPABASE_PROJECT_URL = 'https://project.example.test';
 const SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
 
@@ -33,12 +33,12 @@ test('public API requests require a valid reachable API URL', async () => {
     { code: 'API_URL_NOT_CONFIGURED' },
   );
   await assert.rejects(
-    createApiClient({ apiBaseUrl: 'http://localhost:4000', secureStore }).getSupportConfig(),
+    createApiClient({ apiBaseUrl: 'https://schedule-throat-motels-eco.trycloudflare.com', secureStore }).getSupportConfig(),
     { code: 'API_URL_INVALID_FOR_DEVICE' },
   );
   const webRequests = [];
   const webClient = createApiClient({
-    apiBaseUrl: 'https://boats-legislation-employment-whether.trycloudflare.com',
+    apiBaseUrl: 'https://schedule-throat-motels-eco.trycloudflare.com',
     platform: 'web',
     secureStore,
     fetchImpl: async (url) => {
@@ -47,7 +47,7 @@ test('public API requests require a valid reachable API URL', async () => {
     },
   });
   assert.deepEqual(await webClient.getSupportConfig(), { configured: true });
-  assert.deepEqual(webRequests, ['https://boats-legislation-employment-whether.trycloudflare.com/api/support/config']);
+  assert.deepEqual(webRequests, ['https://schedule-throat-motels-eco.trycloudflare.com/api/support/config']);
   assert.doesNotThrow(() => createApiClient({
     apiBaseUrl: 'http://10.0.2.2:4000',
     secureStore,
@@ -165,7 +165,7 @@ test('AI generation sends the prompt with the current Supabase bearer token on w
   const requests = [];
   const browserValues = new Map();
   const client = createApiClient({
-    apiBaseUrl: 'https://boats-legislation-employment-whether.trycloudflare.com',
+    apiBaseUrl: 'https://schedule-throat-motels-eco.trycloudflare.com',
     platform: 'web',
     webStorage: {
       getItem(key) { return browserValues.get(key) || null; },
@@ -202,7 +202,7 @@ test('AI generation sends the prompt with the current Supabase bearer token on w
     { label: 'Warm', text: 'Join us for a joyful celebration.' },
   ]);
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, 'https://boats-legislation-employment-whether.trycloudflare.com/api/ai/generate');
+  assert.equal(requests[0].url, 'https://schedule-throat-motels-eco.trycloudflare.com/api/ai/generate');
   assert.equal(requests[0].options.method, 'POST');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer signed-in-access-token');
   assert.equal(requests[0].options.headers['Content-Type'], 'application/json');

@@ -26,7 +26,7 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="customstudio"/>
-        <data android:scheme="com.customapp.studio"/>
+        <data android:scheme="com.Custom.studio"/>
       </intent-filter>
     </activity>
   </application>

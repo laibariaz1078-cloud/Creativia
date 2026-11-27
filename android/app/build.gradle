@@ -86,9 +86,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'com.customapp.studio'
+    namespace 'com.Custom.studio'
     defaultConfig {
-        applicationId 'com.customapp.studio'
+        applicationId 'com.Custom.studio'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

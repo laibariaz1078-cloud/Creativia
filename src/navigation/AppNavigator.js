@@ -58,7 +58,7 @@ export default function AppNavigator() {
       <Stack.Screen name="Settings" component={Settings} options={{ title: 'Settings' }} />
       <Stack.Screen name="HowToUse" component={HowToUse} options={{ title: 'How to Use' }} />
       <Stack.Screen name="FAQ" component={FAQ} options={{ title: 'Frequently Asked Questions' }} />
-      <Stack.Screen name="About" component={About} options={{ title: 'About CustomApp Studio' }} />
+      <Stack.Screen name="About" component={About} options={{ title: 'About Custom Studio' }} />
       <Stack.Screen name="ContactUs" component={ContactUs} options={{ title: 'Contact Us' }} />
       <Stack.Screen name="PrivacyPolicy" component={LegalDocument} options={{ title: 'Privacy Policy' }} />
       <Stack.Screen name="TermsConditions" component={LegalDocument} options={{ title: 'Terms & Conditions' }} />

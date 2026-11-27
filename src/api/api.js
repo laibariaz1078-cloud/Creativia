@@ -8,7 +8,7 @@ class ApiClientError extends Error {
   }
 }
 
-function normalizeBaseUrl(value, platform = 'native') {
+function normalizeBaseUrl(value, platform = 'native', allowInsecureHttp = false) {
   const url = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
   if (!url) {
     throw new ApiClientError(
@@ -25,16 +25,17 @@ function normalizeBaseUrl(value, platform = 'native') {
   if (authority.includes('@')) {
     throw new ApiClientError('API URL must not include credentials.', { code: 'API_URL_INVALID' });
   }
-  if (platform !== 'web' && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(url)) {
+  if (!allowInsecureHttp && platform !== 'web'
+      && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(url)) {
     throw new ApiClientError(
       'Do not use localhost for a physical device. Set EXPO_PUBLIC_API_URL to an address reachable by the device.',
       { code: 'API_URL_INVALID_FOR_DEVICE' },
     );
   }
   const deploymentEnvironment = process.env.EXPO_PUBLIC_APP_ENV;
-  const requiresHttps = process.env.NODE_ENV === 'production'
+  const requiresHttps = !allowInsecureHttp && (process.env.NODE_ENV === 'production'
     || deploymentEnvironment === 'preview'
-    || deploymentEnvironment === 'production';
+    || deploymentEnvironment === 'production');
   if (requiresHttps && !/^https:\/\//i.test(url)) {
     throw new ApiClientError('Preview and production API URLs must use HTTPS. Configure EXPO_PUBLIC_API_URL for this EAS environment.', {
       code: 'API_URL_MUST_USE_HTTPS',
@@ -52,8 +53,12 @@ function normalizeRoute(path) {
     .replace(/^(?:api\/)+/i, '');
 }
 
-function buildApiUrl(baseUrl, path, { apiPrefix = true, platform = 'native' } = {}) {
-  const base = normalizeBaseUrl(baseUrl, platform);
+function buildApiUrl(baseUrl, path, {
+  apiPrefix = true,
+  platform = 'native',
+  allowInsecureHttp = false,
+} = {}) {
+  const base = normalizeBaseUrl(baseUrl, platform, allowInsecureHttp);
   const route = normalizeRoute(path);
   const prefix = apiPrefix ? '/api' : '';
   return `${base}${prefix}/${route}`.replace(/([^:]\/)\/+/g, '$1');

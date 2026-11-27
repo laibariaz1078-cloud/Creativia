@@ -29,7 +29,7 @@ function startServer({
   }
 
   return application.listen(port, '0.0.0.0', () => {
-    logger.log(`CustomApp Studio API listening on port ${port}.`);
+    logger.log(`Custom Studio API listening on port ${port}.`);
   });
 }
 

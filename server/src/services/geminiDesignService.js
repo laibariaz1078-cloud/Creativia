@@ -123,7 +123,7 @@ function buildPrompt({ module, task, prompt, selectedText, selectedElement, sele
     ? `Selected element context: type=${selectedElement.type}; font=${selectedElement.fontFamily || 'System'}; size=${selectedElement.fontSize || 'n/a'}; align=${selectedElement.align || 'n/a'}`
     : 'No element context is selected.';
   return [
-    'You are the design assistant inside CustomApp Studio.',
+    'You are the design assistant inside Custom Studio.',
     moduleContext[module],
     `Task: ${task}.`,
     `User request: ${prompt.slice(0, 500)}.`,

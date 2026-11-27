@@ -46,7 +46,7 @@ export default function ContactUsScreen({ navigation }) {
     const cleanMessage = message.trim();
     if (!cleanEmail || !cleanMessage) return;
 
-    const subject = encodeURIComponent('CustomApp Studio Support');
+    const subject = encodeURIComponent('Custom Studio Support');
     const body = encodeURIComponent(`${cleanMessage}\n\nReply to: ${cleanEmail}`);
     const mailtoUrl = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
 

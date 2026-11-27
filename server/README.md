@@ -1,4 +1,4 @@
-# CustomApp Studio API
+# Custom Studio API
 
 This directory contains the legacy Express API for support requests and older MongoDB-backed routes. The current mobile billing and download flows use Supabase Edge Functions; mobile authentication and profiles use Supabase directly. The Express Stripe integration documented below is retained for legacy maintenance and is not the mobile billing path. Guest use and local designs remain available.
 
@@ -13,7 +13,7 @@ This directory contains the legacy Express API for support requests and older Mo
 From the project root, do not overwrite an existing `server/.env`:
 
 ```powershell
-Set-Location D:\CustomAppStudio\CustomAppStudio\server
+Set-Location D:\CustomStudio\CustomStudio\server
 npm install
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
@@ -68,7 +68,7 @@ In the Stripe Dashboard with **test mode enabled**, create an active recurring U
 For local webhook forwarding, install and authenticate Stripe CLI using Stripe's official instructions, then run:
 
 ```powershell
-stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to https://boats-legislation-employment-whether.trycloudflare.com/api/stripe/webhook
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to https://schedule-throat-motels-eco.trycloudflare.com/api/stripe/webhook
 ```
 
 Set `STRIPE_WEBHOOK_SECRET` to the signing secret printed by the currently running CLI listener in the private backend environment, then restart the API so it loads that value. A restarted listener can issue a different secret. In Stripe Dashboard, configure the endpoint `/api/stripe/webhook` (the legacy `/api/subscriptions/webhook` path is also accepted) and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. Use a separate test-mode webhook signing secret for each endpoint/environment. Do not copy secret values into tickets, source files, mobile configuration, or this documentation. Unsigned requests are rejected.
@@ -110,7 +110,7 @@ The API listens on port `5000` by default, or on Render's `PORT` value, and bind
 In a second PowerShell window:
 
 ```powershell
-Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/health -Method Get
+Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/health -Method Get
 ```
 
 When MongoDB is connected, the endpoint responds with HTTP 200 and JSON similar to:
@@ -165,10 +165,10 @@ The consent endpoint requires the backend's `SUPABASE_URL`, `SUPABASE_PUBLISHABL
 
 In Google Cloud Console, configure the OAuth consent screen and create:
 
-1. An **Android** OAuth client for package `com.customapp.studio`. Add the SHA-1 fingerprints for every signing certificate used by the app. Register the local debug certificate for local debug builds; obtain the EAS build certificate fingerprint from EAS credentials before creating an EAS/preview OAuth client. If the app is distributed through Google Play, also register the Play App Signing SHA-1 shown in Play Console.
+1. An **Android** OAuth client for package `com.Custom.studio`. Add the SHA-1 fingerprints for every signing certificate used by the app. Register the local debug certificate for local debug builds; obtain the EAS build certificate fingerprint from EAS credentials before creating an EAS/preview OAuth client. If the app is distributed through Google Play, also register the Play App Signing SHA-1 shown in Play Console.
 2. A **Web application** OAuth client. Its client ID is the `webClientId` used by the Android native sign-in library. Configure the Google provider in Supabase with the Web client ID and keep its client secret only in Supabase's provider settings. Never place the client secret in the mobile app or any `EXPO_PUBLIC_` variable.
 
-The app config restores the earlier application ID `com.customapp.studio`. Android treats `com.customstudio.app` and `com.customapp.studio` as different apps: an APK using the restored ID cannot update an installation using the other ID, and their local data remains separate. Confirm the application ID used by any distributed APK/Play Console listing before release; do not uninstall an old installation until its local designs have been backed up or exported.
+The app config restores the earlier application ID `com.Custom.studio`. Android treats `com.customstudio.app` and `com.Custom.studio` as different apps: an APK using the restored ID cannot update an installation using the other ID, and their local data remains separate. Confirm the application ID used by any distributed APK/Play Console listing before release; do not uninstall an old installation until its local designs have been backed up or exported.
 
 For local Android development, set the public Web client ID in the root `.env`; set the same client ID in the EAS **development**, **preview**, and **production** environments used for builds. The EAS CLI command for each environment is:
 
@@ -189,7 +189,7 @@ The mobile app reads the public API origin from `EXPO_PUBLIC_API_URL`. This valu
 From the project root, copy the example and edit the URL:
 
 ```powershell
-Set-Location D:\CustomAppStudio\CustomAppStudio
+Set-Location D:\CustomStudio\CustomStudio
 Copy-Item .env.example .env
 notepad .env
 ```
@@ -199,7 +199,7 @@ Set `EXPO_PUBLIC_API_URL` according to where Expo is running:
 | Runtime | Example |
 |---|---|
 | Android emulator | `http://10.0.2.2:4000` |
-| iOS simulator | `https://boats-legislation-employment-whether.trycloudflare.com` |
+| iOS simulator | `https://schedule-throat-motels-eco.trycloudflare.com` |
 | Physical Android or iOS device | `http://<computer-LAN-IP>:4000` (replace the placeholder with the development computer's LAN IP) |
 | Production build | Your deployed API origin using `https://` |
 
@@ -222,7 +222,7 @@ With the server running, test malformed registration data:
 ```powershell
 $body = @{ name = 'A'; email = 'not-an-email'; password = 'short' } | ConvertTo-Json
 try {
-  Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $body
+  Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $body
 } catch {
   $_.Exception.Response.StatusCode
 }
@@ -235,7 +235,7 @@ $name = Read-Host 'Name for test account'
 $email = Read-Host 'Email for test account'
 $password = Read-Host 'Password (at least 8 characters)'
 $registerBody = @{ name = $name; email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
+$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
 $session.user
 ```
 
@@ -243,16 +243,16 @@ Duplicate registration should return HTTP 409. Log in using the same account, th
 
 ```powershell
 $loginBody = @{ email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
 $headers = @{ Authorization = "Bearer $($session.accessToken)" }
-Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/users/me -Headers $headers
+Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/users/me -Headers $headers
 ```
 
 To rotate and revoke the refresh token:
 
 ```powershell
-$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/refresh -Method Post -WebSession $webSession
-Invoke-WebRequest -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/logout -Method Post -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/refresh -Method Post -WebSession $webSession
+Invoke-WebRequest -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/logout -Method Post -WebSession $webSession
 ```
 
 For cookie-preserving PowerShell requests, use `-SessionVariable webSession` on the register/login `Invoke-RestMethod` command. The old refresh cookie must no longer work after rotation, and the rotated cookie must no longer work after logout. Login with an incorrect password should return HTTP 401. The `/api/users/me` route only operates on the identity in the validated access token and has no user-ID parameter; arbitrary `/api/users/:id` profile access is not exposed.
@@ -287,11 +287,11 @@ Google Play purchases are not available. The catalog's `$10` monthly and `$99` y
 
 ### Google Play Billing readiness
 
-The Android application ID is `com.customapp.studio` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
+The Android application ID is `com.Custom.studio` (`app.json`). The intended subscription product IDs are `pro_monthly` and `pro_yearly`; the backend plan catalog currently maps them conceptually to Monthly Pro (`$10 USD`) and Yearly Pro (`$99 USD`). No Google Play Billing code or local service-account/Pub/Sub configuration is present in the repository. External Play Console configuration and credentials were not inspected and must be confirmed by the project owner.
 
 Complete these manual setup steps before implementing purchases:
 
-1. In Play Console, create the app using the exact package name `com.customapp.studio`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
+1. In Play Console, create the app using the exact package name `com.Custom.studio`. Confirm developer account, merchant/payment profile, tax details, and distribution eligibility. Keep the application ID stable after publishing.
 2. Create and activate subscription products with the exact IDs `pro_monthly` and `pro_yearly`. Configure their recurring billing periods as one month and one year, respectively. Set `$10 USD` and `$99 USD` as the intended US base-region price targets, then review and configure regional availability/prices. Google Play product details must supply the actual localized display prices in the app; the current backend USD catalog is not a substitute.
 3. Configure the app's internal testing track, add licensed tester accounts, and make the products available to the testers. Test with a Play-installed build; Expo Go does not contain a native Google Play Billing integration.
 4. Choose a Google Play Billing client library compatible with this Expo SDK and add its native configuration through an Expo config plugin/development build. Build and sign an Android app bundle with the same package name. Query Play product details and render the store-provided price; do not make a purchase or show a working purchase action until product retrieval and backend verification are available.

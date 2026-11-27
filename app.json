@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "CustomApp Studio",
-    "slug": "customapp-studio",
+    "name": "Custom Studio",
+    "slug": "Custom-studio",
     "version": "1.0.0",
     "scheme": "customstudio",
     "orientation": "portrait",
@@ -20,7 +20,7 @@
       }
     },
     "android": {
-      "package": "com.customapp.studio",
+      "package": "com.Custom.studio",
       "permissions": [],
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
@@ -32,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow CustomApp Studio to access your photos to add them to designs.",
+          "photosPermission": "Allow Custom Studio to access your photos to add them to designs.",
           "microphonePermission": false
         }
       ],

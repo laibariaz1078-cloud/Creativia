@@ -31,6 +31,7 @@ function createApiClient({
   isOnline,
 } = {}) {
   const runtimePlatform = platform || (typeof document !== 'undefined' ? 'web' : 'native');
+  const allowInsecureHttp = typeof __DEV__ !== 'undefined' && __DEV__;
   const secure = getAuthStorage({ secureStore, platform: runtimePlatform, webStorage });
   let supabaseClient = injectedSupabaseClient;
 
@@ -157,7 +158,10 @@ function createApiClient({
   }
 
   async function send(path, { method = 'GET', body, accessToken } = {}) {
-    const requestUrl = buildApiUrl(apiBaseUrl, path, { platform: runtimePlatform });
+    const requestUrl = buildApiUrl(apiBaseUrl, path, {
+      platform: runtimePlatform,
+      allowInsecureHttp,
+    });
     const response = await fetchWithRetry({
       url: requestUrl,
       method,
@@ -599,6 +603,7 @@ function createApiClient({
       const requestUrl = buildApiUrl(apiBaseUrl, '/health', {
         apiPrefix: false,
         platform: runtimePlatform,
+        allowInsecureHttp,
       });
       const response = await fetchWithRetry({
         url: requestUrl,

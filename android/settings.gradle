@@ -21,7 +21,7 @@ extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
   }
 }
 
-rootProject.name = 'CustomApp Studio'
+rootProject.name = 'Custom Studio'
 
 dependencyResolutionManagement {
   versionCatalogs {
