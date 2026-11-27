@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, Label, Primary } from '../components/ui';
 import * as authApi from '../api/client';
-import { getGoogleIdToken } from '../auth/googleSignIn';
 import { LEGAL_VERSION } from '../config/legalDocuments';
 
 function validate({ mode, name, email, password, legalAccepted }) {
@@ -17,14 +16,38 @@ function validate({ mode, name, email, password, legalAccepted }) {
 }
 
 function errorMessage(error) {
-  if (error.code === 'NETWORK_ERROR') {
-    return 'Could not reach the account service. Check your internet connection and try again. You can continue using local designs as a guest.';
+  if (error.code === 'EMAIL_CONFIRMATION_REQUIRED') {
+    return 'Check your email and open the verification link to finish creating your account.';
   }
-  if (error.code === 'API_URL_NOT_CONFIGURED') {
-    return 'Account service is not configured in this build. You can continue using the app and your local designs as a guest.';
+  if (error.code === 'ACCOUNT_ALREADY_EXISTS') {
+    return 'An account already exists for this email. Sign in or reset its password.';
+  }
+  if (error.code === 'EMAIL_NOT_CONFIRMED') {
+    return 'Confirm your email before signing in.';
+  }
+  if (error.code === 'SUPABASE_NOT_CONFIGURED') {
+    return 'Supabase is not configured in this build. You can continue using the app and your local designs as a guest.';
+  }
+  if (error.code === 'NETWORK_ERROR') {
+    return 'Could not reach Supabase. Check your internet connection and try again. Your local designs remain available.';
   }
   if (error.code === 'AUTH_REQUIRED') {
     return 'The account service could not verify your sign-in. Check your email and password, then try again, or continue as a guest.';
+  }
+  if (error.code === 'GOOGLE_ACCOUNT_ALREADY_LINKED') {
+    return error.message;
+  }
+  if (error.code === 'GOOGLE_TOKEN_INVALID') {
+    return 'Google could not verify this sign-in. Choose your account and try again.';
+  }
+  if (error.code === 'GOOGLE_NATIVE_BUILD_REQUIRED') {
+    return 'Google sign-in needs the installed Android app build. It is not available in Expo Go.';
+  }
+  if (error.code === 'GOOGLE_CLIENT_ID_MISSING') {
+    return 'Google sign-in is not configured in this build. Contact support.';
+  }
+  if (error.code === 'GOOGLE_AUTH_NOT_CONFIGURED') {
+    return 'Google sign-in is not enabled for this Supabase project. Contact support.';
   }
   const firstDetail = Array.isArray(error.details) ? error.details[0]?.message : null;
   return firstDetail || error.message || 'Please try again.';
@@ -37,13 +60,24 @@ export default function AuthScreen({ route, navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [legalAccepted, setLegalAccepted] = useState(false);
-  const [googleConsentAccepted, setGoogleConsentAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const busyRef = useRef(false);
+
+  const navigateAfterLogin = () => {
+    const returnToSubscription = route.params?.returnTo === 'Subscription';
+    const selectedPlan = ['monthly', 'yearly'].includes(route.params?.selectedPlan)
+      ? route.params.selectedPlan
+      : undefined;
+    navigation.navigate(
+      returnToSubscription ? 'Subscription' : 'Profile',
+      returnToSubscription && selectedPlan ? { selectedPlan } : undefined,
+    );
+  };
 
   const submit = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
     const validationError = validate({ mode, name, email, password, legalAccepted });
     if (validationError) {
       setError(validationError);
@@ -51,6 +85,7 @@ export default function AuthScreen({ route, navigation }) {
     }
 
     setError('');
+    busyRef.current = true;
     setBusy(true);
     try {
       if (isRegister) {
@@ -58,51 +93,32 @@ export default function AuthScreen({ route, navigation }) {
       } else {
         await authApi.login({ email: email.trim().toLowerCase(), password });
       }
-      const returnToSubscription = route.params?.returnTo === 'Subscription';
-      const selectedPlan = ['monthly', 'yearly'].includes(route.params?.selectedPlan)
-        ? route.params.selectedPlan
-        : undefined;
-      navigation.navigate(
-        returnToSubscription ? 'Subscription' : 'Profile',
-        returnToSubscription && selectedPlan ? { selectedPlan } : undefined,
-      );
+      navigateAfterLogin();
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
-  const signInWithGoogle = async () => {
-    if (busy) return;
-    if (!(isRegister ? legalAccepted : googleConsentAccepted)) {
-      setError('Accept the Privacy Policy and Terms & Conditions before continuing with Google.');
+  const continueWithGoogle = async () => {
+    if (busyRef.current) return;
+    if (!legalAccepted) {
+      setError('Please read and accept the Privacy Policy and Terms & Conditions before continuing with Google.');
       return;
     }
 
     setError('');
+    busyRef.current = true;
     setBusy(true);
     try {
-      const idToken = await getGoogleIdToken();
-      if (!idToken) return;
-      await authApi.googleLogin({ idToken, legalVersion: LEGAL_VERSION });
-      const returnToSubscription = route.params?.returnTo === 'Subscription';
-      const selectedPlan = ['monthly', 'yearly'].includes(route.params?.selectedPlan)
-        ? route.params.selectedPlan
-        : undefined;
-      navigation.navigate(
-        returnToSubscription ? 'Subscription' : 'Profile',
-        returnToSubscription && selectedPlan ? { selectedPlan } : undefined,
-      );
+      const result = await authApi.googleLogin({ legalVersion: LEGAL_VERSION });
+      if (!result?.cancelled) navigateAfterLogin();
     } catch (requestError) {
-      const messages = {
-        GOOGLE_ACCOUNT_LINK_REQUIRED: 'This email already has password sign-in. Sign in with your password, then link Google from your profile.',
-        GOOGLE_ACCOUNT_ALREADY_LINKED: 'This account is linked to a different Google account.',
-        GOOGLE_AUTH_NOT_CONFIGURED: 'Google sign-in is not configured on the account service yet.',
-        GOOGLE_TOKEN_INVALID: 'Google could not verify your account. Please try again.',
-      };
-      setError(messages[requestError.code] || requestError.message || 'Google sign-in failed. Please try again.');
+      setError(errorMessage(requestError));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -186,7 +202,7 @@ export default function AuthScreen({ route, navigation }) {
             </View>
           </View>
 
-          {isRegister && (
+          {(isRegister || Platform.OS === 'android') && (
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 14 }}>
               <TouchableOpacity
                 accessibilityRole="checkbox"
@@ -225,36 +241,13 @@ export default function AuthScreen({ route, navigation }) {
             onPress={submit}
             style={{ marginTop: 20 }}
           />
-          {Platform.OS === 'android' && !isRegister && (
-            <TouchableOpacity
-              accessibilityRole="checkbox"
-              accessibilityLabel="Accept Privacy Policy and Terms for Google sign-in"
-              accessibilityState={{ checked: googleConsentAccepted }}
-              onPress={() => {
-                setGoogleConsentAccepted((accepted) => !accepted);
-                if (error) setError('');
-              }}
-              style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 10, minHeight: 48 }}
-            >
-              <Ionicons
-                name={googleConsentAccepted ? 'checkbox' : 'square-outline'}
-                size={22}
-                color={googleConsentAccepted ? C.primary : C.muted}
-                style={{ marginRight: 9, marginTop: 10 }}
-              />
-              <Text style={{ flex: 1, color: C.muted, fontSize: 13, lineHeight: 20, paddingTop: 10 }}>
-                I agree to the{' '}
-                <Text accessibilityRole="link" onPress={() => navigation.navigate('PrivacyPolicy', { document: 'privacy' })} style={{ color: C.primary, fontWeight: '700' }}>Privacy Policy</Text>
-                {' '}and{' '}
-                <Text accessibilityRole="link" onPress={() => navigation.navigate('TermsConditions', { document: 'terms' })} style={{ color: C.primary, fontWeight: '700' }}>Terms & Conditions</Text>
-              </Text>
-            </TouchableOpacity>
-          )}
           {Platform.OS === 'android' && (
             <TouchableOpacity
               accessibilityRole="button"
-              disabled={busy || (isRegister ? !legalAccepted : !googleConsentAccepted)}
-              onPress={signInWithGoogle}
+              accessibilityLabel="Continue with Google"
+              accessibilityState={{ disabled: busy, busy }}
+              disabled={busy}
+              onPress={continueWithGoogle}
               style={{
                 minHeight: 48,
                 borderRadius: 12,
@@ -265,11 +258,15 @@ export default function AuthScreen({ route, navigation }) {
                 justifyContent: 'center',
                 flexDirection: 'row',
                 marginTop: isRegister ? 10 : 4,
-                opacity: busy || (isRegister ? !legalAccepted : !googleConsentAccepted) ? 0.6 : 1,
+                opacity: busy ? 0.7 : 1,
               }}
             >
-              <Ionicons name="logo-google" size={18} color={C.text} />
-              <Text style={{ color: C.text, fontWeight: '700', marginLeft: 9 }}>Continue with Google</Text>
+              {busy
+                ? <ActivityIndicator size="small" color={C.primary} />
+                : <Ionicons name="logo-google" size={18} color="#4285F4" />}
+              <Text style={{ color: C.text, fontWeight: '700', marginLeft: 9 }}>
+                {busy ? 'Connecting to Google…' : 'Continue with Google'}
+              </Text>
             </TouchableOpacity>
           )}
           {!isRegister && (

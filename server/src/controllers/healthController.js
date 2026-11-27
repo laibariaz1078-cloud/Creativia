@@ -1,21 +1,25 @@
-const { connectToDatabase, getDatabaseStatus } = require('../config/database');
+const { checkSupabaseDatabase } = require('../services/supabaseBackend');
 
-async function getHealth(_req, res) {
-  try {
-    await connectToDatabase();
-  } catch (_error) {
-    // Report the database failure as degraded health instead of an API error.
-  }
+function createHealthController(checkDatabase = checkSupabaseDatabase) {
+  return async function getHealth(_req, res) {
+    let database;
+    try {
+      database = { provider: 'supabase', ...await checkDatabase() };
+    } catch (_error) {
+      database = { provider: 'supabase', status: 'disconnected', connected: false };
+    }
 
-  const database = getDatabaseStatus();
-  const healthy = database.connected;
-
-  res.status(healthy ? 200 : 503).json({
-    status: healthy ? 'ok' : 'degraded',
-    service: 'customstudio-app-api',
-    database,
-    timestamp: new Date().toISOString(),
-  });
+    const healthy = database.connected;
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'degraded',
+      service: 'customstudio-app-api',
+      database,
+      timestamp: new Date().toISOString(),
+    });
+  };
 }
 
-module.exports = { getHealth };
+module.exports = {
+  createHealthController,
+  getHealth: createHealthController(),
+};

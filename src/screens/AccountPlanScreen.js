@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, AppState, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as WebBrowser from 'expo-web-browser';
 import * as FileSystem from 'expo-file-system';
@@ -17,6 +17,7 @@ import {
 import { countUniqueDesigns } from '../utils/designQuota.cjs';
 import * as authApi from '../api/client';
 import { SUBSCRIPTION_DISPLAY_PLANS } from '../config/subscriptionDisplayConfig';
+import { subscribeToAppResume } from '../utils/subscriptionRefresh.cjs';
 
 function formatPrice(amountMinor, currency) {
   if (!Number.isInteger(amountMinor) || typeof currency !== 'string') return 'Price unavailable';
@@ -92,16 +93,26 @@ export default function AccountPlanScreen({ navigation }) {
       Alert.alert('Could not refresh subscription', subscriptionRefreshError.message || 'Check your connection and try again.');
     }
   }, []);
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    refresh();
+    const appStateSubscription = subscribeToAppResume(AppState, () => {
+      if (active) refresh();
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
+  }, [refresh]));
 
-  const clearCache = () => Alert.alert('Clear temporary cache?', 'Temporary CustomStudio App files will be removed. Saved designs and exports are kept.', [
+  const clearCache = () => Alert.alert('Clear temporary cache?', 'Temporary CustomApp Studio files will be removed. Saved designs and exports are kept.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Clear cache', style: 'destructive', onPress: async () => {
       try {
         const cacheDir = FileSystem.cacheDirectory + 'customstudio-app/';
         const info = await FileSystem.getInfoAsync(cacheDir);
         if (info.exists) await FileSystem.deleteAsync(cacheDir, { idempotent: true });
-        Alert.alert('Cache cleared', info.exists ? 'Temporary CustomStudio App files were removed.' : 'There were no temporary CustomStudio App files to remove.');
+        Alert.alert('Cache cleared', info.exists ? 'Temporary CustomApp Studio files were removed.' : 'There were no temporary CustomApp Studio files to remove.');
       } catch (error) {
         Alert.alert('Could not clear cache', error.message || String(error));
       }
@@ -200,11 +211,11 @@ export default function AccountPlanScreen({ navigation }) {
           {entitlements?.plan === 'pro'
             ? `${entitlements.subscription.planType === 'yearly' ? 'Yearly' : 'Monthly'} Pro on this account. Status: ${entitlements.subscription.status}.`
             : signedIn && !entitlements
-              ? 'Could not verify account plan. Reconnect and refresh; plan prices do not grant Pro.'
+              ? 'Could not verify account plan. Reconnect and refresh.'
               : 'No active subscription is connected to this account. Pro access is not activated by viewing plan prices.'}
         </Text>
-        <Text style={{ color: C.muted, marginTop: 5 }}>All templates and editor tools are included on Free and Pro. Pro adds unlimited saved designs and downloads.</Text>
-        <Text style={{ color: C.muted, marginTop: 5 }}>Plan prices are $10.00 per month and $99.00 per year. Checkout remains unavailable until matching active Stripe Test-mode prices are verified.</Text>
+        {/* <Text style={{ color: C.muted, marginTop: 5 }}>Pro adds unlimited saved designs and downloads.</Text> */}
+        {/* <Text style={{ color: C.muted, marginTop: 5 }}>Plan prices are $10.00 per month and $99.00 per year. Checkout remains unavailable until matching active Stripe Test-mode prices are verified.</Text> */}
         {entitlements?.subscription?.provider === 'stripe' ? (
           <Primary
             title={portalBusy ? 'Opening subscription management' : 'Manage subscription'}

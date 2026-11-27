@@ -8,4 +8,4 @@ export const FONT_MAP = {
   Light: Platform.select({ ios: 'HelveticaNeue-Light', android: 'sans-serif-light' }),
 };
 export const FONT_NAMES = Object.keys(FONT_MAP);
-export const resolveFont = (k) => FONT_MAP[k];
+export const resolveFont = (k) => FONT_MAP[k] || k;

@@ -56,12 +56,12 @@ export default function ChangePasswordScreen({ navigation }) {
     <PasswordFlowLayout
       title={success ? 'Password changed' : 'Change password'}
       subtitle={success
-        ? 'For your security, your other sessions were signed out. Sign in again with your new password.'
+        ? 'Your Supabase password was updated. This device remains signed in.'
         : 'Confirm your current password, then choose a new one.'}
     >
       {success ? (
-        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('Login')} style={successButton}>
-          <Text style={{ color: '#fff', fontWeight: '700' }}>Sign in again</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.goBack()} style={successButton}>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Back to profile</Text>
         </TouchableOpacity>
       ) : (
         <>

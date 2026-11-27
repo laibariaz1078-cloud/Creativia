@@ -40,12 +40,12 @@ export default function SplashScreen({ navigation }) {
       <StatusBar style="light" />
       <Animated.View style={{ opacity: a, transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }], alignItems: 'center' }}>
         <Image
-          accessibilityLabel="Custom App Studio document and pencil logo"
+          accessibilityLabel="CustomApp Studio document and pencil logo"
           source={require('../../assets/branding/brand-mark.png')}
           resizeMode="contain"
           style={{ width: 250, height: 250 }}
         />
-        <Text style={{ color: '#FFFFFF', fontSize: 27, fontWeight: '800', marginTop: 4 }}>Custom App Studio</Text>
+        <Text style={{ color: '#FFFFFF', fontSize: 27, fontWeight: '800', marginTop: 4 }}>CustomApp Studio</Text>
       </Animated.View>
       {!!startupError && (
         <View style={{ position: 'absolute', left: 24, right: 24, bottom: 40, alignItems: 'center' }}>

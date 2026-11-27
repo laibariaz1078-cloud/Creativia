@@ -56,6 +56,7 @@ const googleSignInSchema = z.object({
   idToken: z.string().min(100).max(8192),
   legalVersion: z.literal(LEGAL_VERSION),
 }).strict();
+const googleConsentSchema = googleSignInSchema;
 const googleLinkSchema = z.object({
   idToken: z.string().min(100).max(8192),
   currentPassword: z.string().min(1).max(72)
@@ -72,5 +73,6 @@ module.exports = {
   passwordResetSchema,
   changePasswordSchema,
   googleSignInSchema,
+  googleConsentSchema,
   googleLinkSchema,
 };

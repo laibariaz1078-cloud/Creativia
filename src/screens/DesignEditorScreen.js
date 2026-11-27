@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
-import { View, Text, ScrollView, Modal, TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Modal, TouchableOpacity, Alert, ActivityIndicator, AppState, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { DesignView } from '../components/DesignView';
 import { Btn, C, Seg } from '../components/ui';
@@ -11,6 +12,8 @@ import { pickImage } from '../utils/media';
 import { getSubscriptionEntitlements } from '../api/client';
 import { useToast } from '../components/Toast';
 import { goBackOrNavigate, shouldConfirmEditorExit } from '../navigation/backNavigation';
+import { subscribeToAppResume } from '../utils/subscriptionRefresh.cjs';
+import AiAssistantModal from '../components/AiAssistantModal';
 const { saveLatestDesignWithFeedback } = require('../storage/designPersistence.cjs');
 const { normalizeElementIds } = require('../editor/elementIdentity.cjs');
 
@@ -66,6 +69,7 @@ export default function DesignEditorScreen({ route, navigation }) {
   const [layers, setLayers] = useState(false);
   const [sections, setSections] = useState(false);
   const [stickers, setStickers] = useState(false);
+  const [aiVisible, setAiVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [entitlements, setEntitlements] = useState(null);
   const initialDesignRef = useRef(null);
@@ -104,6 +108,21 @@ export default function DesignEditorScreen({ route, navigation }) {
     })();
     return () => { active = false; };
   }, [route.params?.designId, route.params?.templateId, route.params?.editorInstanceId, ed.init, navigation]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const appStateSubscription = subscribeToAppResume(AppState, async () => {
+      try {
+        const accountEntitlements = await getSubscriptionEntitlements();
+        if (active) setEntitlements(accountEntitlements);
+      } catch (_error) {
+        if (active) setEntitlements(null);
+      }
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
+  }, []));
   const persistCurrentDesign = useCallback(() => {
     if (savePromise.current) return savePromise.current;
     setSaving(true);
@@ -205,9 +224,16 @@ export default function DesignEditorScreen({ route, navigation }) {
         <Ionicons name="arrow-back" size={20} color={C.text} /><Text style={{ fontSize: 9, color: C.text }}>Back</Text>
       </TouchableOpacity>
     ), headerRight: () => (
-      <EditorHeaderAction icon="checkmark" label={saving ? 'Saving' : 'Save'} primary disabled={saving || !hasDesign} onPress={save} />
+      <View style={styles.headerActions}>
+        <EditorHeaderAction icon="arrow-undo-outline" label="Undo" disabled={!ed.canUndo} onPress={ed.undo} />
+        <EditorHeaderAction icon="arrow-redo-outline" label="Redo" disabled={!ed.canRedo} onPress={ed.redo} />
+        <EditorHeaderAction icon="sparkles-outline" label="AI" primary disabled={!hasDesign} onPress={() => setAiVisible(true)} />
+        <View style={styles.saveHeaderGap}>
+          <EditorHeaderAction icon="checkmark" label={saving ? 'Saving' : 'Save'} primary disabled={saving || !hasDesign} onPress={save} />
+        </View>
+      </View>
     ) });
-  }, [navigation, leave, saving, hasDesign, save]);
+  }, [navigation, leave, saving, hasDesign, save, ed.canUndo, ed.canRedo, ed.undo, ed.redo]);
 
   const selectElement = useCallback((elementId) => setSel(elementId), []);
   const api = useMemo(() => ({
@@ -319,6 +345,119 @@ export default function DesignEditorScreen({ route, navigation }) {
     return title === name || (name === 'SUMMARY' && title === 'PROFILE');
   }));
   const dockMaxHeight = Math.round(windowHeight * (fontScale > 1.25 ? 0.58 : 0.54));
+  const applyAiText = (elementId, text) => {
+    if (elementId) {
+      ed.patchEl(elementId, { text });
+      return;
+    }
+
+    const padding = design.appType === 'resume' ? 40 : 20;
+    const width = Math.max(80, design.width - padding * 2);
+    const fontSize = design.appType === 'resume' ? 12 : 14;
+    const lineHeight = Math.ceil(fontSize * 1.25);
+    const charactersPerLine = Math.max(8, Math.floor(width / (fontSize * 0.55)));
+    const estimatedLines = text.split(/\r?\n/).reduce(
+      (total, line) => total + Math.max(1, Math.ceil(line.length / charactersPerLine)),
+      0,
+    );
+    const maxHeight = Math.max(lineHeight * 2, design.height - padding * 2);
+    const height = Math.min(Math.max(lineHeight * 2, estimatedLines * lineHeight + 8), maxHeight);
+    const x = Math.round((design.width - width) / 2);
+    const y = design.appType === 'resume'
+      ? Math.max(padding, ...design.elements.map((item) => item.y + item.h)) + 12
+      : Math.max(padding, Math.round((design.height - height) / 2));
+    const element = txt(text, x, y, width, height, {
+      fontSize,
+      lineHeight,
+      autoFit: true,
+      maxLines: Math.max(1, Math.floor(height / lineHeight)),
+    });
+
+    if (design.appType === 'resume' && y + height + padding > design.height) {
+      ed.patchDesign({ height: y + height + padding, elements: [...design.elements, element] });
+    } else {
+      ed.addElement(element);
+    }
+    setSel(element.id);
+  };
+  const applyAiDesign = (response) => {
+    const suggestions = response?.suggestions || {};
+    ed.commit((current) => {
+      const oldPalette = current.palette || {};
+      const oldBackground = current.background || {};
+      const colors = suggestions.colors || {};
+      const palette = {
+        ...oldPalette,
+        ...(colors.primary ? { primary: colors.primary } : {}),
+        ...(colors.secondary ? { secondary: colors.secondary } : {}),
+      };
+      const background = colors.background
+        ? { ...oldBackground, color: colors.background }
+        : oldBackground;
+      const replaceColor = (value, oldColor, nextColor) => (
+        typeof oldColor === 'string'
+        && typeof value === 'string'
+        && value.toLowerCase() === oldColor.toLowerCase()
+        && typeof nextColor === 'string'
+          ? nextColor
+          : value
+      );
+      let elements = current.elements.map((element) => {
+        let next = {
+          ...element,
+          color: replaceColor(element.color, oldPalette.primary, colors.primary)
+            || element.color,
+        };
+        next.color = replaceColor(next.color, oldPalette.secondary, colors.secondary) || next.color;
+        next.bg = replaceColor(next.bg, oldPalette.primary, colors.primary);
+        next.bg = replaceColor(next.bg, oldPalette.secondary, colors.secondary);
+        next.borderColor = replaceColor(next.borderColor, oldPalette.primary, colors.primary);
+        next.borderColor = replaceColor(next.borderColor, oldPalette.secondary, colors.secondary);
+        if (colors.text && element.type === 'text') {
+          next.color = colors.text;
+        }
+        if (suggestions.fonts) {
+          if (element.type === 'text') {
+            const isHeading = (element.fontSize || 0) >= 18;
+            const fontFamily = isHeading
+              ? suggestions.fonts.heading
+              : suggestions.fonts.body;
+            if (fontFamily) next.fontFamily = fontFamily;
+          }
+        }
+        if (suggestions.typography?.headingSize && element.type === 'text' && (element.fontSize || 0) >= 18) {
+          next.fontSize = suggestions.typography.headingSize;
+        }
+        if (suggestions.typography?.bodySize && element.type === 'text' && (element.fontSize || 0) < 18) {
+          next.fontSize = suggestions.typography.bodySize;
+        }
+        if (suggestions.layout?.alignment && element.type === 'text') {
+          next.align = suggestions.layout.alignment;
+        }
+        return next;
+      });
+
+      if (suggestions.layout?.spacing) {
+        const spacing = suggestions.layout.spacing === 'compact'
+          ? 8
+          : suggestions.layout.spacing === 'spacious'
+            ? 24
+            : 16;
+        const textElements = elements
+          .map((element, index) => ({ element, index }))
+          .filter(({ element }) => element.type === 'text')
+          .sort((a, b) => a.element.y - b.element.y);
+        let previousBottom = null;
+        textElements.forEach(({ element, index }) => {
+          if (previousBottom !== null && element.y > previousBottom) {
+            elements[index] = { ...element, y: previousBottom + spacing };
+          }
+          previousBottom = (elements[index].y + elements[index].h);
+        });
+      }
+      return { ...current, background, palette, elements };
+    });
+  };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
@@ -405,12 +544,25 @@ export default function DesignEditorScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
+      <AiAssistantModal
+        visible={aiVisible}
+        onClose={() => setAiVisible(false)}
+        design={design}
+        selectedElement={el}
+        onApplyText={applyAiText}
+        onApplyDesign={applyAiDesign}
+      />
       {saving && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color={C.primary} /><Text style={{ marginTop: 8 }}>Saving…</Text></View>}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  saveHeaderGap: { marginLeft: 9 },
   headerAction: {
     minWidth: 42,
     minHeight: 44,

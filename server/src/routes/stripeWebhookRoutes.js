@@ -1,6 +1,6 @@
 const express = require('express');
-const requireDatabase = require('../middleware/requireDatabase');
-const { handleStripeWebhook } = require('../services/stripeBillingService');
+const requireSupabaseBackend = require('../middleware/requireSupabaseBackend');
+const { handleStripeWebhook } = require('../services/supabaseBillingService');
 
 const router = express.Router();
 
@@ -9,7 +9,7 @@ router.post('/', express.raw({ type: 'application/json', limit: '1mb' }), (req, 
     signaturePresent: Boolean(req.get('stripe-signature')),
   });
   next();
-}, requireDatabase, async (req, res) => {
+}, requireSupabaseBackend, async (req, res) => {
   const result = await handleStripeWebhook(req.body, req.get('stripe-signature'));
   res.json(result);
 });

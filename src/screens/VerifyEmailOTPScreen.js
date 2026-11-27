@@ -22,24 +22,22 @@ export default function VerifyEmailOTPScreen({ route, navigation }) {
 
   const verify = async () => {
     if (busy) return;
-    if (!/^\d{4}$/.test(code)) {
-      setError('Enter the four-digit verification code.');
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the six-digit recovery code from the email, or open its recovery link in this app.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const result = await authApi.verifyPasswordResetCode({ email, code });
+      await authApi.verifyPasswordResetCode({ email, code });
       navigation.navigate('ResetPassword', {
-        email,
-        resetAuthorization: result.resetAuthorization,
+        recovery: true,
       });
     } catch (requestError) {
       const messages = {
-        PASSWORD_RESET_CODE_INVALID: 'That code is not valid. Check it and try again.',
-        PASSWORD_RESET_CODE_EXPIRED: 'That code has expired. Request a new code.',
-        PASSWORD_RESET_ATTEMPTS_EXCEEDED: 'Too many incorrect attempts. Request a new code.',
-        RATE_LIMITED: 'Too many attempts. Please wait before trying again.',
+        RECOVERY_CODE_INVALID: 'That recovery code is invalid or expired. Request a new email.',
+        otp_expired: 'That recovery code has expired. Request a new email.',
+        otp_disabled: 'Email recovery codes are not enabled. Open the recovery link from your email instead.',
       };
       setError(messages[requestError.code] || requestError.message || 'Unable to verify this code.');
     } finally {
@@ -52,9 +50,9 @@ export default function VerifyEmailOTPScreen({ route, navigation }) {
     setResending(true);
     setError('');
     try {
-      const result = await authApi.requestPasswordReset(email);
+      await authApi.requestPasswordReset(email);
       setCode('');
-      setCountdown(Math.max(1, Number(result.retryAfterSeconds) || RESEND_SECONDS));
+      setCountdown(RESEND_SECONDS);
     } catch (requestError) {
       setError(requestError.message || 'Unable to send a new verification code.');
     } finally {
@@ -64,25 +62,25 @@ export default function VerifyEmailOTPScreen({ route, navigation }) {
 
   return (
     <PasswordFlowLayout
-      title="Verify your email"
-      subtitle={`Enter the four-digit code sent to ${email}. The code expires in 5 minutes.`}
+      title="Check your recovery email"
+      subtitle={`Open the password recovery link sent to ${email} in this app. If the email includes a six-digit code, enter it below.`}
     >
       <Label>Verification code</Label>
       <TextInput
-        accessibilityLabel="Four-digit verification code"
+        accessibilityLabel="Six-digit recovery code"
         value={code}
-        onChangeText={(value) => { setCode(value.replace(/\D/g, '').slice(0, 4)); setError(''); }}
+        onChangeText={(value) => { setCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
         placeholder="0000"
         keyboardType="number-pad"
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
-        maxLength={4}
+        maxLength={6}
         returnKeyType="done"
         onSubmitEditing={verify}
         style={codeStyle}
       />
       <PasswordError>{error}</PasswordError>
-      <FlowPrimary title="Verify code" icon="checkmark-circle-outline" loading={busy} disabled={busy} onPress={verify} />
+      <FlowPrimary title="Verify recovery code" icon="checkmark-circle-outline" loading={busy} disabled={busy} onPress={verify} />
       <TouchableOpacity
         accessibilityRole="button"
         disabled={countdown > 0 || resending}

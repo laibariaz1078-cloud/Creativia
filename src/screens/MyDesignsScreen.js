@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, Empty, Primary, Seg, Btn } from '../components/ui';
@@ -9,6 +9,7 @@ import { listDesigns, deleteDesign, duplicateDesign, renameDesign } from '../sto
 import { APPS, uid } from '../templates';
 import * as authApi from '../api/client';
 import { countUniqueDesigns } from '../utils/designQuota.cjs';
+import { subscribeToAppResume } from '../utils/subscriptionRefresh.cjs';
 import { useToast } from '../components/Toast';
 
 export default function MyDesignsScreen({ navigation }) {
@@ -18,6 +19,13 @@ export default function MyDesignsScreen({ navigation }) {
   const [entitlements, setEntitlements] = useState(null);
   const [filter, setFilter] = useState('all');
   const [ren, setRen] = useState(null);
+  const refreshEntitlements = useCallback(async () => {
+    try {
+      setEntitlements(await authApi.hasAccessToken() ? await authApi.getSubscriptionEntitlements() : null);
+    } catch (_error) {
+      setEntitlements(null);
+    }
+  }, []);
   const load = useCallback(async () => {
     setList(null);
     setListError(null);
@@ -28,13 +36,19 @@ export default function MyDesignsScreen({ navigation }) {
       setListError(message);
       Alert.alert('Could not load designs', message);
     }
-    try {
-      setEntitlements(await authApi.hasAccessToken() ? await authApi.getSubscriptionEntitlements() : null);
-    } catch (_error) {
-      setEntitlements(null);
-    }
-  }, []);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+    await refreshEntitlements();
+  }, [refreshEntitlements]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    load();
+    const appStateSubscription = subscribeToAppResume(AppState, () => {
+      if (active) refreshEntitlements();
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
+  }, [load, refreshEntitlements]));
   const shown = (list || []).filter((design) => filter === 'all' || design.appType === filter);
   const del = (design) => Alert.alert('Delete design?', `"${design.name}" will be removed from this device.`, [
     { text: 'Cancel', style: 'cancel' },

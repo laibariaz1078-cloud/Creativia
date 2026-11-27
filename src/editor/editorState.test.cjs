@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { MAX_HISTORY, canRedo, canUndo, reduceEditorState } = require('./editorState.cjs');
+const { MAX_HISTORY, canRedo, canUndo, patchElement, reduceEditorState } = require('./editorState.cjs');
 const { getTextInputValue } = require('./textInputValue.cjs');
 const { normalizeElementIds } = require('./elementIdentity.cjs');
 
@@ -149,6 +149,64 @@ test('undo and redo restore committed element movement without duplicate entries
   state = reduceEditorState(state, { type: 'redo' });
   assert.equal(state.present.elements[1].x, 45);
   assert.equal(state.past.length, 1);
+});
+
+test('moving a grouped contact icon also moves its text by the same offset', () => {
+  const design = {
+    elements: [
+      { id: 'phone-icon', type: 'text', x: 10, y: 20, groupId: 'phone' },
+      { id: 'phone-value', type: 'text', x: 28, y: 16, groupId: 'phone' },
+      { id: 'email-value', type: 'text', x: 28, y: 40, groupId: 'email' },
+    ],
+  };
+
+  const moved = patchElement(design, 'phone-icon', { x: 15, y: 24 });
+  assert.deepEqual(
+    moved.elements.map(({ x, y }) => ({ x, y })),
+    [{ x: 15, y: 24 }, { x: 33, y: 20 }, { x: 28, y: 40 }],
+  );
+  assert.deepEqual(
+    design.elements.map(({ x, y }) => ({ x, y })),
+    [{ x: 10, y: 20 }, { x: 28, y: 16 }, { x: 28, y: 40 }],
+  );
+});
+
+test('clearing an optional grouped contact hides its vector icon', () => {
+  const design = {
+    elements: [
+      { id: 'website-icon', type: 'text', text: 'globe', groupId: 'website', groupRole: 'contact-icon', visible: true },
+      { id: 'website-value', type: 'text', text: 'www.company.com', groupId: 'website', groupRole: 'contact-value', visible: true },
+    ],
+  };
+
+  const cleared = patchElement(design, 'website-value', { text: '  ' });
+  assert.equal(cleared.elements[0].visible, false);
+  assert.equal(cleared.elements[1].text, '  ');
+  assert.equal(design.elements[0].visible, true);
+});
+
+test('AI-style commit during a live transaction creates one complete Undo entry', () => {
+  let state = reduceEditorState(null, { type: 'init', design: original });
+  state = update(state, 'live', (design) => replaceText(design, 'Typing'));
+  state = update(state, 'commit', (design) => replaceText(design, 'AI applied text'));
+
+  assert.equal(state.past.length, 1);
+  assert.equal(state.past[0].elements[0].text, 'Original');
+  assert.equal(state.present.elements[0].text, 'AI applied text');
+  assert.equal(state.transaction, null);
+});
+
+test('a new live modification clears redo history', () => {
+  let state = reduceEditorState(null, { type: 'init', design: original });
+  state = update(state, 'commit', (design) => replaceText(design, 'First'));
+  state = reduceEditorState(state, { type: 'undo' });
+  assert.equal(canRedo(state), true);
+
+  state = update(state, 'live', (design) => replaceText(design, 'New branch'));
+  assert.equal(state.future.length, 0);
+  assert.equal(canRedo(state), false);
+  state = reduceEditorState(state, { type: 'end' });
+  assert.equal(canRedo(state), false);
 });
 
 test('background and image source updates are undoable and redoable document changes', () => {

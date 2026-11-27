@@ -375,7 +375,7 @@ async function syncStripeSubscription(subscription, {
   const price = getSubscriptionPrice(subscription);
   const planType = getPricePlanType(price.id, config);
   if (!planType) {
-    throw new ApiError(400, 'STRIPE_PRICE_UNRECOGNIZED', 'The Stripe subscription price is not configured for this application.');
+    throw new ApiError(400, 'STRIPE_PRICE_UNRECOGNIZED', 'The subscription price is not configured for this application.');
   }
   let canonicalPrice = price;
   if (price.unit_amount === undefined || price.recurring === undefined) {
@@ -383,7 +383,7 @@ async function syncStripeSubscription(subscription, {
       canonicalPrice = await stripe.prices.retrieve(price.id);
     } catch (error) {
       logStripeApiFailure('subscription_price_lookup', error);
-      throw new ApiError(503, 'STRIPE_PRICE_LOOKUP_FAILED', 'Stripe could not verify the subscription Price. Check the configured Test-mode account and try again.');
+      throw new ApiError(503, 'STRIPE_PRICE_LOOKUP_FAILED', 'Stripe could not verify the Subscription price. Check your connection and try again.');
     }
   }
   validatePrice(canonicalPrice, planType, config);
@@ -569,6 +569,9 @@ module.exports = {
   completeCheckoutSession,
   createCheckoutSession,
   createCustomerPortalSession,
+  getStripe,
+  getSubscriptionPeriod,
+  getSubscriptionPrice,
   getInvoiceSubscriptionId,
   getPricePlanType,
   getPublicSubscriptionPlans,

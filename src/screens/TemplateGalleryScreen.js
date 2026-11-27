@@ -6,6 +6,52 @@ import { C, Empty, RADIUS, SPACE, TYPE, uiStyles } from '../components/ui';
 import { DesignView } from '../components/DesignView';
 import { templatesFor, createFromTemplate, uid } from '../templates';
 
+function TemplateCard({ template, cardWidth, previewHeight, fontScale, navigation }) {
+  const design = useMemo(() => createFromTemplate(template.id), [template.id]);
+  const scale = Math.min((cardWidth - SPACE.sm * 2) / design.width, (previewHeight - SPACE.sm * 2) / design.height);
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${template.name} template`}
+      activeOpacity={0.86}
+      style={[styles.templateCard, { width: cardWidth }]}
+      onPress={() => {
+        navigation.navigate('Editor', { templateId: template.id, editorInstanceId: uid() });
+      }}
+    >
+      <View style={[styles.preview, { height: previewHeight }]}>
+        <DesignView design={design} scale={scale} />
+      </View>
+      <View style={styles.cardDetails}>
+        <View
+          accessibilityLabel={`Template badge: ${template.badge.label}`}
+          style={[
+            styles.templateBadge,
+            {
+              backgroundColor: template.badge.backgroundColor,
+              borderColor: template.badge.borderColor,
+            },
+          ]}
+        >
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            style={[styles.templateBadgeText, { color: template.badge.color }]}
+          >
+            {template.badge.label}
+          </Text>
+        </View>
+        <Text style={[styles.templateName, { lineHeight: Math.ceil(18 * fontScale) }]}>{template.name}</Text>
+        {!!template.category && (
+          <Text style={styles.templateCategory}>{template.category}</Text>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export default function TemplateGalleryScreen({ route, navigation }) {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -17,16 +63,19 @@ export default function TemplateGalleryScreen({ route, navigation }) {
   const previewHeight = Math.max(168, cardWidth * 1.42);
   const templates = useMemo(() => templatesFor(route.params.appType), [route.params.appType]);
   const categories = useMemo(() => ['All', ...new Set(templates.map((template) => template.category || template.name.split(' ')[0]))], [templates]);
-  const galleryItems = useMemo(() => templates.map((template) => ({ template, design: createFromTemplate(template.id) })), [templates]);
-  const items = useMemo(() => galleryItems
-    .filter((item) => category === 'All' || item.template.category === category)
-    .filter((item) => item.template.name.toLowerCase().includes(query.trim().toLowerCase()) || (item.template.category || '').toLowerCase().includes(query.trim().toLowerCase())), [galleryItems, category, query]);
+  const items = useMemo(() => templates
+    .filter((template) => category === 'All' || template.category === category)
+    .filter((template) => template.name.toLowerCase().includes(query.trim().toLowerCase()) || (template.category || '').toLowerCase().includes(query.trim().toLowerCase())), [templates, category, query]);
 
   return (
     <FlatList
       data={items}
-      keyExtractor={(item) => item.template.id}
+      keyExtractor={(item) => item.id}
       numColumns={2}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={5}
+      removeClippedSubviews
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.listContent, { paddingBottom: SPACE.xl + insets.bottom }]}
       columnWrapperStyle={styles.column}
@@ -85,38 +134,20 @@ export default function TemplateGalleryScreen({ route, navigation }) {
 
           <View style={styles.resultsRow}>
             <Text style={styles.resultCount}>{items.length} of {templates.length} templates</Text>
-            <Text style={styles.freeNote}>Free and Pro</Text>
+            {/* <Text style={styles.freeNote}>Free and Pro</Text> */}
           </View>
         </View>
       )}
       ListEmptyComponent={<Empty icon="search-outline" title="No matching templates" sub="Try another search or category." />}
-      renderItem={({ item }) => {
-        const scale = Math.min((cardWidth - SPACE.sm * 2) / item.design.width, (previewHeight - SPACE.sm * 2) / item.design.height);
-        return (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${item.template.name} template`}
-            activeOpacity={0.86}
-            style={[styles.templateCard, { width: cardWidth }]}
-            onPress={() => {
-              navigation.navigate('Editor', { templateId: item.template.id, editorInstanceId: uid() });
-            }}
-          >
-            <View style={[styles.preview, { height: previewHeight }]}>
-              <DesignView design={item.design} scale={scale} />
-              <View style={styles.freeBadge}>
-                <Text style={styles.freeBadgeText}>FREE</Text>
-              </View>
-            </View>
-            <View style={styles.cardDetails}>
-              <Text style={[styles.templateName, { lineHeight: Math.ceil(18 * fontScale) }]}>{item.template.name}</Text>
-              {!!item.template.category && (
-                <Text style={styles.templateCategory}>{item.template.category}</Text>
-              )}
-            </View>
-          </TouchableOpacity>
-        );
-      }}
+      renderItem={({ item }) => (
+        <TemplateCard
+          template={item}
+          cardWidth={cardWidth}
+          previewHeight={previewHeight}
+          fontScale={fontScale}
+          navigation={navigation}
+        />
+      )}
     />
   );
 }
@@ -172,9 +203,9 @@ const styles = StyleSheet.create({
   rowSeparator: { height: SPACE.sm },
   templateCard: { backgroundColor: C.card, borderRadius: RADIUS.md, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
   preview: { backgroundColor: '#ECEBE7', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  freeBadge: { position: 'absolute', top: SPACE.xs, right: SPACE.xs, minHeight: 24, paddingHorizontal: SPACE.xs, borderRadius: RADIUS.pill, backgroundColor: '#FFFFFFE8', alignItems: 'center', justifyContent: 'center' },
-  freeBadgeText: { color: C.primary, fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
   cardDetails: { minHeight: 68, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs },
+  templateBadge: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 20, justifyContent: 'center', borderWidth: 1, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.xs, marginBottom: SPACE.xxs },
+  templateBadgeText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.35 },
   templateName: { color: C.text, fontSize: TYPE.caption, fontWeight: '700' },
   templateCategory: { color: C.muted, fontSize: 10, marginTop: SPACE.xxs },
 });

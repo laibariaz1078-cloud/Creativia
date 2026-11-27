@@ -9,6 +9,7 @@ const subscriptionRoutes = require('./routes/subscriptionRoutes');
 const stripeWebhookRoutes = require('./routes/stripeWebhookRoutes');
 const supportRoutes = require('./routes/supportRoutes');
 const legalRoutes = require('./routes/legalRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 
@@ -36,6 +37,7 @@ app.use(cors({
 }));
 app.use('/api/subscriptions/webhook', stripeWebhookRoutes);
 app.use('/api/stripe/webhook', stripeWebhookRoutes);
+app.use('/api/webhooks/stripe', stripeWebhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use('/api/health', healthRoutes);
@@ -43,6 +45,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/', legalRoutes);
 app.use(notFound);
 app.use(errorHandler);

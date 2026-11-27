@@ -53,7 +53,7 @@ test('public plan catalog is readable without credentials and does not expose a 
 });
 
 test('Stripe webhook remains reachable at configured and legacy endpoint paths', async () => {
-  for (const path of ['/api/stripe/webhook', '/api/subscriptions/webhook']) {
+  for (const path of ['/api/stripe/webhook', '/api/subscriptions/webhook', '/api/webhooks/stripe']) {
     const response = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -84,4 +84,17 @@ test('account entitlements require authentication and cannot be set by client re
     body: JSON.stringify({ plan: 'pro', isPro: true }),
   });
   assert.equal(fakePro.status, 404);
+});
+
+test('Account Plan entitlement and refresh routes are mounted and require Supabase authentication', async () => {
+  for (const [method, path] of [
+    ['POST', '/api/subscriptions/refresh'],
+    ['GET', '/api/subscriptions/me'],
+  ]) {
+    const response = await fetch(`${baseUrl}${path}`, { method });
+    assert.equal(response.status, 401, `${method} ${path} must reach its auth-protected route`);
+    assert.match(response.headers.get('content-type') || '', /application\/json/i);
+    const body = await response.json();
+    assert.equal(body.error.code, 'AUTHENTICATION_REQUIRED');
+  }
 });

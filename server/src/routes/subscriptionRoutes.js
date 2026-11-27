@@ -1,18 +1,18 @@
 const express = require('express');
 const { z } = require('zod');
-const authenticate = require('../middleware/authenticate');
-const requireDatabase = require('../middleware/requireDatabase');
-const requireActiveUser = require('../middleware/requireActiveUser');
+const authenticate = require('../middleware/authenticateSupabase');
+const requireSupabaseBackend = require('../middleware/requireSupabaseBackend');
 const validateBody = require('../middleware/validateBody');
-const { getAccountEntitlements } = require('../services/entitlementService');
 const {
   completeCheckoutSession,
   createCheckoutSession,
   createCustomerPortalSession,
-  getStripePlanCatalog,
+  finishDownload,
+  getAccountEntitlements,
+  getStripePlanCatalogForClient,
   refreshCheckoutSubscription,
-} = require('../services/stripeBillingService');
-const { finishDownload, reserveDownload } = require('../services/downloadQuotaService');
+  reserveDownload,
+} = require('../services/supabaseBillingService');
 
 const router = express.Router();
 const checkoutBodySchema = z.object({
@@ -28,38 +28,35 @@ const reservationIdSchema = z.string()
 const reservationBodySchema = z.object({ requestId: reservationIdSchema }).strict();
 
 router.get('/plans', async (_req, res) => {
-  res.json(await getStripePlanCatalog());
+  res.json(await getStripePlanCatalogForClient());
 });
 
-router.get('/me', authenticate, requireDatabase, requireActiveUser, async (req, res) => {
+router.get('/me', authenticate, requireSupabaseBackend, async (req, res) => {
   res.json({ entitlements: await getAccountEntitlements(req.auth.userId) });
 });
 
-router.post('/checkout', authenticate, requireDatabase, requireActiveUser, validateBody(checkoutBodySchema), async (req, res) => {
-  res.status(201).json(await createCheckoutSession(req.auth.userId, req.validatedBody.planType));
+router.post('/checkout', authenticate, requireSupabaseBackend, validateBody(checkoutBodySchema), async (req, res) => {
+  res.status(201).json(await createCheckoutSession(req.auth.user, req.validatedBody.planType));
 });
 
-router.post('/checkout/complete', authenticate, requireDatabase, requireActiveUser, validateBody(checkoutCompletionBodySchema), async (req, res) => {
-  const result = await completeCheckoutSession(req.auth.userId, req.validatedBody.sessionId);
+router.post('/checkout/complete', authenticate, requireSupabaseBackend, validateBody(checkoutCompletionBodySchema), async (req, res) => {
+  const result = await completeCheckoutSession(req.auth.user, req.validatedBody.sessionId);
   res.json({
     ...result,
     entitlements: await getAccountEntitlements(req.auth.userId),
   });
 });
 
-router.post('/refresh', authenticate, requireDatabase, requireActiveUser, async (req, res) => {
-  const result = await refreshCheckoutSubscription(req.auth.userId);
-  res.json({
-    ...result,
-    entitlements: await getAccountEntitlements(req.auth.userId),
-  });
+router.post('/refresh', authenticate, requireSupabaseBackend, async (req, res) => {
+  const result = await refreshCheckoutSubscription(req.auth.user);
+  res.json(result);
 });
 
-router.post('/portal', authenticate, requireDatabase, requireActiveUser, async (req, res) => {
+router.post('/portal', authenticate, requireSupabaseBackend, async (req, res) => {
   res.json(await createCustomerPortalSession(req.auth.userId));
 });
 
-router.post('/downloads/reservations', authenticate, requireDatabase, requireActiveUser, validateBody(reservationBodySchema), async (req, res) => {
+router.post('/downloads/reservations', authenticate, requireSupabaseBackend, validateBody(reservationBodySchema), async (req, res) => {
   const reservation = await reserveDownload(req.auth.userId, req.validatedBody.requestId);
   res.status(reservation.idempotent ? 200 : 201).json({ reservation });
 });
@@ -71,10 +68,10 @@ router.param('requestId', (req, res, next, requestId) => {
   }
   next();
 });
-router.post('/downloads/reservations/:requestId/complete', authenticate, requireDatabase, requireActiveUser, async (req, res) => {
+router.post('/downloads/reservations/:requestId/complete', authenticate, requireSupabaseBackend, async (req, res) => {
   res.json({ reservation: await finishDownload(req.auth.userId, req.params.requestId, true) });
 });
-router.post('/downloads/reservations/:requestId/fail', authenticate, requireDatabase, requireActiveUser, async (req, res) => {
+router.post('/downloads/reservations/:requestId/fail', authenticate, requireSupabaseBackend, async (req, res) => {
   res.json({ reservation: await finishDownload(req.auth.userId, req.params.requestId, false) });
 });
 

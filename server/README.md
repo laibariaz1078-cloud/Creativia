@@ -1,22 +1,44 @@
-# CustomStudio App API
+# CustomApp Studio API
 
-This directory contains a standalone Express API. It does not replace or depend on the Expo app; the mobile app continues to use its existing local storage and features. The Expo app can optionally sign in through the authentication and profile endpoints, while guest use remains available.
+This directory contains the legacy Express API for support requests and older MongoDB-backed routes. The current mobile billing and download flows use Supabase Edge Functions; mobile authentication and profiles use Supabase directly. The Express Stripe integration documented below is retained for legacy maintenance and is not the mobile billing path. Guest use and local designs remain available.
 
 ## Requirements
 
 - Node.js 22 or newer
-- A MongoDB Atlas cluster and database user for testing the database connection
+- Supabase project `bnvpnjrddrfzcekkwenz`
+- A MongoDB Atlas cluster only if the legacy MongoDB-backed endpoints are needed
 
 ## Windows PowerShell setup
 
-From the project root:
+From the project root, do not overwrite an existing `server/.env`:
 
 ```powershell
 Set-Location D:\CustomAppStudio\CustomAppStudio\server
 npm install
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
+
+The Supabase-backed subscription and quota operations require:
+
+- `SUPABASE_URL=https://bnvpnjrddrfzcekkwenz.supabase.co`
+- `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) for verifying user sessions through Supabase Auth
+- `SUPABASE_SERVICE_ROLE_KEY` for server-only PostgreSQL operations
+
+The service-role key must remain only in the private backend environment. Never put it in Expo configuration, source code, logs, or chat. The backend checks that `SUPABASE_URL` matches the confirmed project and fails closed if it does not.
+
+The `supabase/migrations/20261109010000_billing_and_downloads.sql` migration is already applied to the confirmed Supabase project; do not rerun it or apply another migration for this integration. It adds Stripe customer mappings, Stripe subscription state, download reservation history, RLS read-only policies, and server-only atomic RPC operations. It does not import or alter MongoDB data. For a separate new Supabase project, review and apply the migration through that environment's normal controlled process; repository tests do not apply SQL.
+
+The subscription API validates each bearer token against Supabase Auth's `/auth/v1/user` endpoint; it does not decode or trust an unverified JWT. Stripe and quota records are keyed by the verified Supabase UUID and are stored in Supabase PostgreSQL. MongoDB remains only for legacy backend routes and is not required for these new subscription endpoints once their Supabase schema and backend configuration are ready.
+
+## Gemini AI Design Assistant
+
+The authenticated `POST /api/ai/generate` endpoint uses Google Gemini for text and design suggestions. Configure the private backend variables:
+
+- `GEMINI_API_KEY`: Google AI Studio server-side API key. Never place this value in Expo, `EXPO_PUBLIC_*` variables, app configuration, source code, or logs.
+- `GEMINI_MODEL`: provider model name supported by the Gemini API key. `gemini-3.5-flash` was verified with `generateContent` for this integration.
+
+The route verifies the Supabase bearer token, validates the module/task payload, limits prompts and selected text, and applies a per-user free-tier usage limit. Gemini quota, authentication, model, invalid-request, timeout, unavailable-service, malformed-response, and network failures are returned as distinct JSON errors. Backend logs include sanitized provider diagnostics but never API keys or prompt content. Redeploy or restart the backend after changing these settings.
 
 In `.env`, replace the example `MONGODB_URI` with your own Atlas connection string. In Atlas, create a database user, configure Network Access to allow the IP address you are testing from, then open **Connect → Drivers** and copy the connection string. Replace its username, password, cluster host, and database placeholders. URL-encode any special characters in the database user's password. Do not use your Atlas website login password, and do not commit `.env`.
 
@@ -37,6 +59,8 @@ Remove-Variable accessSecret, envText, utf8NoBom
 
 ## Stripe test-mode subscriptions
 
+These instructions describe the legacy Express Stripe integration only. The current mobile app uses the Supabase `stripe-billing` and `stripe-webhook` Edge Functions; deployment preparation for those functions is documented in the root [README](../README.md#supabase-stripe-edge-functions-test-mode).
+
 The app offers Monthly Pro and Yearly Pro through Stripe-hosted Checkout. The backend accepts only an `sk_test_` secret key, active USD recurring test prices, and non-live Stripe events. Never add Stripe secrets to the Expo app, `EXPO_PUBLIC_*` variables, source control, or client requests. The server reports which variable names are missing; it never needs secret values in chat or logs.
 
 In the Stripe Dashboard with **test mode enabled**, create an active recurring USD Price of **$10.00/month** and one of **$99.00/year**, in the same Stripe account as the test secret key. Add their `price_...` IDs to the private backend environment as `STRIPE_MONTHLY_PRICE_ID` and `STRIPE_YEARLY_PRICE_ID`. Set `STRIPE_SECRET_KEY` to a test secret key. The server checks that each Price ID resolves to an active Test-mode Price with the expected amount, currency, and interval before enabling Checkout. The app can show the configured plan amounts when Stripe is unavailable, but Checkout remains disabled until those checks pass. Copy the four variable names from `server/.env.example` into the existing private `server/.env` without replacing that file; fill values only in the private file or deployment secret manager.
@@ -44,12 +68,12 @@ In the Stripe Dashboard with **test mode enabled**, create an active recurring U
 For local webhook forwarding, install and authenticate Stripe CLI using Stripe's official instructions, then run:
 
 ```powershell
-stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to http://localhost:4000/api/stripe/webhook
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to https://boats-legislation-employment-whether.trycloudflare.com/api/stripe/webhook
 ```
 
 Set `STRIPE_WEBHOOK_SECRET` to the signing secret printed by the currently running CLI listener in the private backend environment, then restart the API so it loads that value. A restarted listener can issue a different secret. In Stripe Dashboard, configure the endpoint `/api/stripe/webhook` (the legacy `/api/subscriptions/webhook` path is also accepted) and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. Use a separate test-mode webhook signing secret for each endpoint/environment. Do not copy secret values into tickets, source files, mobile configuration, or this documentation. Unsigned requests are rejected.
 
-The mobile app opens the hosted Checkout page in the system browser and returns a test-mode Checkout Session ID to the authenticated API. The API retrieves that session directly from Stripe and verifies its account owner, payment status, customer, subscription, and configured Price before syncing it. The Refresh Plan Status action can recover completed sessions created by the app by matching their server-created user metadata and client reference, then performing the same direct verification. The browser return or refresh never grants Pro from client-provided payment data. `GET /api/subscriptions/me` returns backend-authoritative entitlements. Checkout and subscription-management routes require the authenticated user's access token. The optional `POST /api/subscriptions/portal` route requires Customer Portal to be enabled/configured in the Stripe Dashboard; without it, Checkout still works and the API reports that management is unavailable.
+The mobile app opens the hosted Checkout page in the system browser and returns a test-mode Checkout Session ID to the authenticated API. The API retrieves that session and checks its owner, paid status, and mapped customer, but this return check does not write subscription state. Only a verified raw-body webhook can update subscriptions: the handler retrieves the canonical Stripe subscription, validates its Test-mode Price and customer-to-Supabase-user mapping, then calls the idempotent database RPC. The app briefly polls backend entitlements after a paid return and refreshes them on app resume; both read the database and never grant Pro from client-provided payment data. `GET /api/subscriptions/me` returns backend-authoritative entitlements. Checkout and subscription-management routes require the authenticated user's access token. The optional `POST /api/subscriptions/portal` route requires Customer Portal to be enabled/configured in the Stripe Dashboard; without it, Checkout still works and the API reports that management is unavailable.
 
 The entitlement policy grants Pro only for an unexpired `active` subscription, or a Stripe `canceled` subscription whose paid period has not ended. `past_due`, `unpaid`, `incomplete`, `trialing`, and expired states use Free limits until a verified update makes the subscription eligible again.
 
@@ -86,7 +110,7 @@ The API listens on port `4000` by default. Set `PORT` in `.env` to use another p
 In a second PowerShell window:
 
 ```powershell
-Invoke-RestMethod -Uri http://localhost:4000/api/health -Method Get
+Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/health -Method Get
 ```
 
 When MongoDB is connected, the endpoint responds with HTTP 200 and JSON similar to:
@@ -115,8 +139,8 @@ Authentication responses contain a public `user` object with `id`, `name`, `emai
 |---|---|---|---|
 | `POST` | `/api/auth/register` | `{ "name", "email", "password", "legalVersion" }`; legal version must match the one explicitly accepted in the app | `201`; public user, access token, and refresh cookie |
 | `POST` | `/api/auth/login` | `{ "email", "password" }` | `200`; public user, access token, and refresh cookie |
-| `POST` | `/api/auth/google` | `{ "idToken", "legalVersion" }`; Google ID token is verified by the server | `200` existing Google account or `201` new account; app access token and refresh cookie |
-| `POST` | `/api/auth/google/link` | Authenticated token; `{ "idToken", "currentPassword" }` | `200`; links only after current-password verification and matching verified email |
+| `POST` | `/api/auth/google` | Legacy MongoDB route; not used by the current Expo Supabase client |
+| `POST` | `/api/auth/google/link` | Legacy MongoDB route; not used by the current Expo Supabase client |
 | `POST` | `/api/auth/password-reset/request` | `{ "email" }` | `202`; generic response; requires working SMTP configuration |
 | `POST` | `/api/auth/password-reset/verify` | `{ "email", "code" }` | `200`; short-lived, single-use reset authorization |
 | `POST` | `/api/auth/password-reset/reset` | `{ "email", "resetAuthorization", "newPassword", "confirmPassword" }` | `200`; changes password and revokes refresh sessions |
@@ -135,16 +159,18 @@ Password recovery uses a cryptographically generated four-digit email code with 
 
 ### Google Sign-In setup
 
-The native Android client sends a Google ID token to `POST /api/auth/google`; the server verifies its signature, issuer, expiry, verified email, and audience before issuing the app's own tokens. The mobile app never sends a Google access token or stores Google credentials. New Google accounts require current legal consent and start without password login; users can set a password through the verified email-reset flow. An existing password account is never silently linked by matching email. To link one, sign in with that account, then use **Profile → Link Google sign-in** and re-enter its current password; the verified Google email must match the account email.
+The current Expo Android client obtains a Google ID token with `@react-native-google-signin/google-signin`. Before exchanging it with Supabase Auth using `signInWithIdToken`, it sends the token and current legal version to `POST /api/auth/google/consent`. The backend verifies the token with Google and uses its service-role-only Supabase RPC to store a short-lived consent receipt bound to the verified Google subject; the Auth-user trigger consumes that receipt when creating a new Google profile. This endpoint does not create a MongoDB user or send the token to the legacy MongoDB `/api/auth/google` route. Supabase persists the resulting session using the app's encrypted SecureStore adapter. Supabase automatically links identities only when their email is verified and matches an existing account; the app does not merge accounts itself. The app requires explicit current Terms/Privacy acceptance before opening Google sign-in. Apply both `20261110010000_allow_google_auth_profiles.sql` and `20261110020000_require_verified_google_consent.sql` before enabling first-time Google registration. Google-only profiles have password login disabled until the user completes the verified password setup flow.
+
+The consent endpoint requires the backend's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`), `SUPABASE_SERVICE_ROLE_KEY`, and `GOOGLE_WEB_CLIENT_ID` configuration. The Google Android app also needs a reachable `EXPO_PUBLIC_API_URL` pointing to that backend.
 
 In Google Cloud Console, configure the OAuth consent screen and create:
 
 1. An **Android** OAuth client for package `com.customapp.studio`. Add the SHA-1 fingerprints for every signing certificate used by the app. Register the local debug certificate for local debug builds; obtain the EAS build certificate fingerprint from EAS credentials before creating an EAS/preview OAuth client. If the app is distributed through Google Play, also register the Play App Signing SHA-1 shown in Play Console.
-2. A **Web application** OAuth client. Its client ID is the `webClientId` used by the Android native sign-in library and the expected audience for backend ID-token verification. Do not create or place a Web client secret in the mobile app.
+2. A **Web application** OAuth client. Its client ID is the `webClientId` used by the Android native sign-in library. Configure the Google provider in Supabase with the Web client ID and keep its client secret only in Supabase's provider settings. Never place the client secret in the mobile app or any `EXPO_PUBLIC_` variable.
 
 The app config restores the earlier application ID `com.customapp.studio`. Android treats `com.customstudio.app` and `com.customapp.studio` as different apps: an APK using the restored ID cannot update an installation using the other ID, and their local data remains separate. Confirm the application ID used by any distributed APK/Play Console listing before release; do not uninstall an old installation until its local designs have been backed up or exported.
 
-Set `GOOGLE_WEB_CLIENT_ID` in the private backend environment and set `GOOGLE_ANDROID_CLIENT_ID` there if Android-audience ID tokens are to be accepted. Both values are client IDs, not client secrets. For local Android development, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the root `.env`; set the same public Web client ID in the EAS **development**, **preview**, and **production** environments used for builds. The EAS CLI command for each environment is:
+For local Android development, set the public Web client ID in the root `.env`; set the same client ID in the EAS **development**, **preview**, and **production** environments used for builds. The EAS CLI command for each environment is:
 
 ```powershell
 npx eas-cli env:set development --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value "<WEB_OAUTH_CLIENT_ID>" --visibility plaintext
@@ -173,7 +199,7 @@ Set `EXPO_PUBLIC_API_URL` according to where Expo is running:
 | Runtime | Example |
 |---|---|
 | Android emulator | `http://10.0.2.2:4000` |
-| iOS simulator | `http://localhost:4000` |
+| iOS simulator | `https://boats-legislation-employment-whether.trycloudflare.com` |
 | Physical Android or iOS device | `http://<computer-LAN-IP>:4000` (replace the placeholder with the development computer's LAN IP) |
 | Production build | Your deployed API origin using `https://` |
 
@@ -196,7 +222,7 @@ With the server running, test malformed registration data:
 ```powershell
 $body = @{ name = 'A'; email = 'not-an-email'; password = 'short' } | ConvertTo-Json
 try {
-  Invoke-RestMethod -Uri http://localhost:4000/api/auth/register -Method Post -ContentType 'application/json' -Body $body
+  Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $body
 } catch {
   $_.Exception.Response.StatusCode
 }
@@ -209,7 +235,7 @@ $name = Read-Host 'Name for test account'
 $email = Read-Host 'Email for test account'
 $password = Read-Host 'Password (at least 8 characters)'
 $registerBody = @{ name = $name; email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri http://localhost:4000/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
+$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
 $session.user
 ```
 
@@ -217,16 +243,16 @@ Duplicate registration should return HTTP 409. Log in using the same account, th
 
 ```powershell
 $loginBody = @{ email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri http://localhost:4000/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
 $headers = @{ Authorization = "Bearer $($session.accessToken)" }
-Invoke-RestMethod -Uri http://localhost:4000/api/users/me -Headers $headers
+Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/users/me -Headers $headers
 ```
 
 To rotate and revoke the refresh token:
 
 ```powershell
-$session = Invoke-RestMethod -Uri http://localhost:4000/api/auth/refresh -Method Post -WebSession $webSession
-Invoke-WebRequest -Uri http://localhost:4000/api/auth/logout -Method Post -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/refresh -Method Post -WebSession $webSession
+Invoke-WebRequest -Uri https://boats-legislation-employment-whether.trycloudflare.com/api/auth/logout -Method Post -WebSession $webSession
 ```
 
 For cookie-preserving PowerShell requests, use `-SessionVariable webSession` on the register/login `Invoke-RestMethod` command. The old refresh cookie must no longer work after rotation, and the rotated cookie must no longer work after logout. Login with an incorrect password should return HTTP 401. The `/api/users/me` route only operates on the identity in the validated access token and has no user-ID parameter; arbitrary `/api/users/:id` profile access is not exposed.

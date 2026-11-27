@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, Label, Primary } from '../components/ui';
@@ -10,7 +10,8 @@ import { pickImage } from '../utils/media';
 import * as FileSystem from 'expo-file-system';
 import * as authApi from '../api/client';
 import { useToast } from '../components/Toast';
-const { isProfilePhotoReferenced, mergeProfile } = require('../utils/profileData');
+import { subscribeToAppResume } from '../utils/subscriptionRefresh.cjs';
+const { isProfilePhotoReferenced } = require('../utils/profileData');
 
 function validateProfile(profile, authenticated) {
   if (authenticated && profile.name.trim().length < 2) return 'Enter your full name (at least 2 characters).';
@@ -45,6 +46,21 @@ export default function ProfileScreen({ navigation }) {
   const [saveMessage, setSaveMessage] = useState('');
   useFocusEffect(useCallback(() => {
     let active = true;
+    const appStateSubscription = subscribeToAppResume(AppState, async () => {
+      try {
+        const signedIn = await authApi.hasAccessToken();
+        if (!active) return;
+        setHasToken(signedIn);
+        if (!signedIn) {
+          setCurrentPlan('Free');
+          return;
+        }
+        const entitlements = await authApi.getSubscriptionEntitlements();
+        if (active) setCurrentPlan(entitlements?.plan === 'pro' ? 'Pro' : 'Free');
+      } catch (_error) {
+        if (active) setCurrentPlan('Could not verify plan');
+      }
+    });
     async function loadProfile() {
       setProfileLoading(true);
       setAccountBusy(true);
@@ -74,52 +90,30 @@ export default function ProfileScreen({ navigation }) {
               setCurrentPlan('Could not verify plan');
             }
           }
-          let accountUser = currentUser;
-          let mergedProfile;
-          let persistMergedProfile = true;
-          if (localProfile.accountSyncPending) {
-            if (localProfile.accountSyncUserId === currentUser.id) {
-              try {
-                accountUser = await authApi.updateCurrentUser({
-                  name: localProfile.name,
-                  email: localProfile.email,
-                  phone: localProfile.phone,
-                  jobTitle: localProfile.jobTitle,
-                });
-                mergedProfile = mergeProfile({
-                  ...localProfile,
-                  accountSyncPending: false,
-                  accountSyncUserId: null,
-                }, accountUser);
-              } catch (error) {
-                mergedProfile = mergeProfile(localProfile, currentUser);
-                if (error.code === 'AUTH_REQUIRED') setHasToken(false);
-                if (active) setAccountError(`Showing saved local profile. Account changes are still waiting to sync: ${error.message || String(error)}`);
-              }
-            } else {
-              mergedProfile = mergeProfile(localProfile, currentUser);
-              persistMergedProfile = false;
-              if (active) setAccountError('Saved local changes were not sent because they belong to a different or unverified account.');
-            }
-          } else {
-            mergedProfile = mergeProfile(localProfile, currentUser);
-          }
+          const accountUser = currentUser;
+          const mergedProfile = {
+            ...localProfile,
+            name: currentUser.name,
+            email: currentUser.email,
+            phone: currentUser.phone,
+            jobTitle: currentUser.jobTitle,
+            accountSyncPending: false,
+            accountSyncUserId: null,
+          };
           if (!active) return;
           setAccount(accountUser);
           setProfile(mergedProfile);
-          if (persistMergedProfile) {
-            try {
-              await saveProfile(mergedProfile);
-            } catch (error) {
-              if (active) setAccountError(`Account loaded, but local profile could not be refreshed: ${error.message || String(error)}`);
-            }
+          try {
+            await saveProfile(mergedProfile);
+          } catch (error) {
+            if (active) setAccountError(`Account loaded, but local profile could not be refreshed: ${error.message || String(error)}`);
           }
         } catch (error) {
           if (active) {
             setAccount(null);
             setCurrentPlan('Could not verify plan');
             if (error.code === 'AUTH_REQUIRED') setHasToken(false);
-            setAccountError(`Showing saved local details. Account could not be loaded: ${error.message || String(error)} Check your connection or sign in again; local designs remain on this device.`);
+            setAccountError(`${error.message || String(error)}.`);
           }
         }
       } catch (error) {
@@ -136,7 +130,10 @@ export default function ProfileScreen({ navigation }) {
       }
     }
     loadProfile();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
   }, []));
   const signOut = async () => {
     try {
@@ -153,8 +150,8 @@ export default function ProfileScreen({ navigation }) {
       Alert.alert(
         'Signed out',
         serverError
-          ? 'You are signed out on this device. The server could not confirm logout, so its refresh session may remain valid until it expires.'
-          : 'You are signed out on this device. Existing local profile details and designs are unchanged. Server-side refresh revocation depends on native cookie support.',
+          ? 'You are signed out on this device, but Supabase could not confirm the session was cleared.'
+          : 'You are signed out on this device. Your local profile details and designs are unchanged.',
       );
     } catch (error) {
       Alert.alert('Could not sign out', error.message || String(error));
@@ -193,53 +190,22 @@ export default function ProfileScreen({ navigation }) {
       setBusy(true);
       setSaveError('');
       setSaveMessage('');
-      const localProfile = hasToken ? {
-        ...updatedProfile,
-        accountSyncPending: true,
-        accountSyncUserId: account?.id || null,
-      } : updatedProfile;
-      await saveProfile(localProfile);
-      setProfile(localProfile);
-
       if (hasToken) {
-        let updatedAccount;
-        try {
-          updatedAccount = await authApi.updateCurrentUser({
-            name: updatedProfile.name,
-            email: updatedProfile.email,
-            phone: updatedProfile.phone,
-            jobTitle: updatedProfile.jobTitle,
-          });
-        } catch (error) {
-          if (error.code === 'AUTH_REQUIRED') {
-            setHasToken(false);
-            setAccount(null);
-          }
-          const accountIdentity = account || {};
-          const localWithAccountIdentity = mergeProfile(localProfile, {
-            ...accountIdentity,
-            name: accountIdentity.name || updatedProfile.name,
-            email: accountIdentity.email || updatedProfile.email,
-            phone: '',
-            jobTitle: '',
-          });
-          setProfile(localWithAccountIdentity);
-          let cacheWarning = '';
-          try {
-            await saveProfile(localWithAccountIdentity);
-          } catch (cacheError) {
-            cacheWarning = ` Local profile cache could not be updated: ${cacheError.message || String(cacheError)}`;
-          }
-          setEditing(false);
-          setSaveError(`Saved on this device, but account sync failed: ${error.message || String(error)}${cacheWarning}`);
-          return;
-        }
-
-        const mergedProfile = mergeProfile({
+        const updatedAccount = await authApi.updateCurrentUser({
+          name: updatedProfile.name,
+          email: updatedProfile.email,
+          phone: updatedProfile.phone,
+          jobTitle: updatedProfile.jobTitle,
+        });
+        const mergedProfile = {
           ...updatedProfile,
+          name: updatedAccount.name,
+          email: updatedAccount.email,
+          phone: updatedAccount.phone,
+          jobTitle: updatedAccount.jobTitle,
           accountSyncPending: false,
           accountSyncUserId: null,
-        }, updatedAccount);
+        };
         setProfile(mergedProfile);
         setAccount(updatedAccount);
         setEditing(false);
@@ -253,11 +219,13 @@ export default function ProfileScreen({ navigation }) {
         return;
       }
 
+      await saveProfile(updatedProfile);
+      setProfile(updatedProfile);
       setEditing(false);
       setSaveMessage('Profile saved on this device. Your designs remain available offline.');
       showToast('Profile saved on this device.');
     } catch (error) {
-      setSaveError(`Could not save profile on this device: ${error.message || String(error)}`);
+      setSaveError(`${hasToken ? 'Could not update your Supabase profile' : 'Could not save profile on this device'}: ${error.message || String(error)}`);
     } finally {
       setBusy(false);
     }
@@ -288,9 +256,9 @@ export default function ProfileScreen({ navigation }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 24 }}>
-      <Text style={{ color: C.muted, marginBottom: 18 }}>Your local profile is used for Autofill. When signed in, your name and contact details also sync to your account.</Text>
+      <Text style={{ color: C.muted, marginBottom: 18 }}> Your profile is stored locally for Autofill. When signed in, your account name and contact details are stored in the server.</Text>
         <View style={{ padding: 15, marginBottom: 8, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' }}>
-          <Text style={{ color: C.text, fontSize: 16, fontWeight: '700' }}>CustomStudio App account</Text>
+          <Text style={{ color: C.text, fontSize: 16, fontWeight: '700' }}>CustomApp Studio account</Text>
           {accountBusy ? (
             <Text accessibilityRole="text" style={{ color: C.muted, marginTop: 7 }}>Checking sign-in status…</Text>
           ) : account ? (
@@ -322,21 +290,6 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.shortcutCopy}>
               <Text style={styles.shortcutTitle}>Change password</Text>
               <Text style={styles.shortcutSubtitle}>Update your account sign-in password</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.muted} />
-          </TouchableOpacity>
-        )}
-        {Platform.OS === 'android' && account && !account.googleLinked && account.passwordLoginEnabled !== false && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Link Google sign-in"
-            onPress={() => navigation.navigate('LinkGoogleAccount')}
-            style={styles.designsShortcut}
-          >
-            <View style={styles.shortcutIcon}><Ionicons name="logo-google" size={18} color={C.primary} /></View>
-            <View style={styles.shortcutCopy}>
-              <Text style={styles.shortcutTitle}>Link Google sign-in</Text>
-              <Text style={styles.shortcutSubtitle}>Confirm your password to link this account</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={C.muted} />
           </TouchableOpacity>
@@ -375,7 +328,7 @@ export default function ProfileScreen({ navigation }) {
             <Label>{field.label}</Label>
             <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1, borderColor: C.border, borderRadius: 11, paddingHorizontal: 12, backgroundColor: '#fff' }}>
               <Ionicons name={field.icon} size={18} color={C.muted} />
-              <TextInput accessibilityLabel={field.label} value={profile[field.key] || ''} editable={editing && !busy} onChangeText={(value) => update(field.key, value)} placeholder={field.placeholder} keyboardType={field.keyboardType || 'default'} autoCapitalize={field.key === 'email' ? 'none' : 'words'} autoCorrect={field.key !== 'email'} style={{ flex: 1, padding: 10, color: editing ? C.text : C.muted }} />
+              <TextInput accessibilityLabel={field.label} value={profile[field.key] || ''} editable={editing && !busy && !(hasToken && field.key === 'email')} onChangeText={(value) => update(field.key, value)} placeholder={field.placeholder} keyboardType={field.keyboardType || 'default'} autoCapitalize={field.key === 'email' ? 'none' : 'words'} autoCorrect={field.key !== 'email'} style={{ flex: 1, padding: 10, color: editing && !(hasToken && field.key === 'email') ? C.text : C.muted }} />
             </View>
           </View>
         ))}
@@ -423,8 +376,8 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.muted} />
         </TouchableOpacity>
-        <InfoLinks navigation={navigation} title="Help & Support" links={PROFILE_HELP_LINKS} />
-        <InfoLinks navigation={navigation} title="Account & Privacy" links={PROFILE_ACCOUNT_LINKS} />
+        {/* <InfoLinks navigation={navigation} title="Help & Support" links={PROFILE_HELP_LINKS} /> */}
+        {/* <InfoLinks navigation={navigation} title="Account & Privacy" links={PROFILE_ACCOUNT_LINKS} /> */}
         <Primary title="Delete local profile" icon="trash-outline" color={C.danger} style={{ marginTop: 10 }} onPress={remove} />
       </ScrollView>
       <BottomTabs navigation={navigation} active="Profile" />

@@ -2,6 +2,7 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { register, login, refresh, logout } = require('../controllers/authController');
 const { googleSignIn, linkGoogleAccount } = require('../controllers/googleAuthController');
+const { recordGoogleSignupConsent } = require('../controllers/googleConsentController');
 const {
   requestPasswordReset,
   verifyPasswordResetCode,
@@ -9,6 +10,7 @@ const {
   changePassword,
 } = require('../controllers/passwordController');
 const requireDatabase = require('../middleware/requireDatabase');
+const requireSupabaseBackend = require('../middleware/requireSupabaseBackend');
 const authenticate = require('../middleware/authenticate');
 const validateBody = require('../middleware/validateBody');
 const {
@@ -19,6 +21,7 @@ const {
   passwordResetSchema,
   changePasswordSchema,
   googleSignInSchema,
+  googleConsentSchema,
   googleLinkSchema,
 } = require('../validation/authSchemas');
 
@@ -49,6 +52,7 @@ const passwordResetRequestLimiter = rateLimit({
 });
 router.post('/register', validateBody(registerSchema), requireDatabase, register);
 router.post('/login', validateBody(loginSchema), requireDatabase, login);
+router.post('/google/consent', validateBody(googleConsentSchema), requireSupabaseBackend, recordGoogleSignupConsent);
 router.post('/google', validateBody(googleSignInSchema), requireDatabase, googleSignIn);
 router.post('/google/link', authenticate, validateBody(googleLinkSchema), requireDatabase, linkGoogleAccount);
 router.post('/password-reset/request', passwordResetRequestLimiter, validateBody(passwordResetRequestSchema), requireDatabase, requestPasswordReset);

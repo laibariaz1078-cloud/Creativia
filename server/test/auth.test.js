@@ -34,13 +34,15 @@ async function request(path, options = {}) {
   return { response, body: response.status === 204 ? null : await response.json() };
 }
 
-test('health reports disconnected database without revealing configuration', async () => {
+test('health reports Supabase readiness without revealing configuration', async () => {
   assert.equal(getDatabaseStatus().connected, false);
   const { response, body } = await request('/api/health');
   assert.equal(response.status, 503);
   assert.equal(body.status, 'degraded');
+  assert.equal(body.database.provider, 'supabase');
   assert.equal(body.database.connected, false);
   assert.equal(JSON.stringify(body).includes('MONGODB_URI'), false);
+  assert.equal(JSON.stringify(body).includes('SUPABASE_SERVICE_ROLE_KEY'), false);
 });
 
 test('registration validates input and refuses public role assignment', async () => {

@@ -50,24 +50,26 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.brandLockup}>
             <View style={styles.brandMark}><Ionicons name="color-palette-outline" size={22} color="#FFFFFF" /></View>
             <View>
-              <Text style={styles.brandName}>Custom</Text>
+              <Text style={styles.brandName}>CustomApp</Text>
               <Text style={styles.brandCaption}>STUDIO</Text>
             </View>
           </View>
-          <View style={styles.headerActions}>
+          {/* <View style={styles.headerActions}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Profile" onPress={() => navigation.navigate('Profile')} style={styles.headerButton}>
               <Ionicons name="person-outline" size={20} color={C.primary} />
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Settings" onPress={() => navigation.navigate('Settings')} style={styles.headerButton}>
               <Ionicons name="settings-outline" size={20} color={C.primary} />
             </TouchableOpacity>
-          </View>
+          </View> */}
         </View>
 
         <View style={styles.intro}>
           <Text style={styles.eyebrow}>YOUR CREATIVE WORKSPACE</Text>
-          <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>Make something{'\n'}memorable.</Text>
-          <Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Thoughtful designs, made entirely your own.</Text>
+          { <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>Make something{'\n'}memorable.</Text>
+          /*<Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Thoughtful designs, made entirely your own.</Text> */}
+          {/* <Text style={[styles.headline, { lineHeight: Math.ceil(40 * fontScale) }]}>One App.{'\n'}Three Creative Studios.</Text> */}
+  <Text style={[styles.introCopy, { lineHeight: Math.ceil(21 * fontScale) }]}>Three creative tools. One seamless experience.</Text>
         </View>
 
         <TouchableOpacity
@@ -228,7 +230,7 @@ const styles = StyleSheet.create({
   brandLockup: { flexDirection: 'row', alignItems: 'center' },
   brandMark: { width: 42, height: 42, borderRadius: RADIUS.md, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', marginRight: SPACE.sm },
   brandName: { color: C.primary, fontSize: TYPE.bodyEmphasis, fontWeight: '800', letterSpacing: -0.3 },
-  brandCaption: { color: C.muted, fontSize: 9, fontWeight: '700', letterSpacing: 2, marginTop: 1 },
+  brandCaption: { color: C.muted, fontSize: 12, fontWeight: '700', letterSpacing: 3, marginTop: 1 },
   headerActions: { flexDirection: 'row', gap: SPACE.xs },
   headerButton: { width: 44, height: 44, borderRadius: RADIUS.pill, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   intro: { marginTop: SPACE.xl, marginBottom: SPACE.lg },

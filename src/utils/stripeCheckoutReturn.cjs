@@ -13,4 +13,17 @@ function getStripeCheckoutSessionId(returnUrl) {
   return /^cs_test_[A-Za-z0-9]+$/.test(sessionId || '') ? sessionId : null;
 }
 
-module.exports = { getStripeCheckoutSessionId };
+async function waitForProEntitlement(initialEntitlements, getEntitlements, {
+  attempts = 10,
+  intervalMs = 1000,
+  wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+} = {}) {
+  let entitlements = initialEntitlements;
+  for (let attempt = 0; attempt < attempts && entitlements?.plan !== 'pro'; attempt += 1) {
+    await wait(intervalMs);
+    entitlements = await getEntitlements();
+  }
+  return entitlements;
+}
+
+module.exports = { getStripeCheckoutSessionId, waitForProEntitlement };

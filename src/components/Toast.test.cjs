@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../..');
 test('toast context wraps navigation and editor consumes the shared provider', () => {
   const app = readFileSync(path.join(root, 'App.js'), 'utf8');
   const editor = readFileSync(path.join(__dirname, '../screens/DesignEditorScreen.js'), 'utf8');
-  assert.match(app, /<ToastProvider>\s*<NavigationContainer>/);
+  assert.match(app, /<ToastProvider>\s*<NavigationContainer(?:\s[^>]*)?>/);
   assert.match(editor, /const showToast = useToast\(\)/);
 });
 
@@ -52,5 +52,5 @@ test('toast provider supports all notification variants and queues consecutive m
 
 test('toast provider stays available above app navigation', () => {
   const app = readFileSync(path.join(root, 'App.js'), 'utf8');
-  assert.match(app, /<ToastProvider>\s*<NavigationContainer>/);
+  assert.match(app, /<ToastProvider>\s*<NavigationContainer(?:\s[^>]*)?>/);
 });

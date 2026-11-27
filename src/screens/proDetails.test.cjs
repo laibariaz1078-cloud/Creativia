@@ -21,8 +21,9 @@ test('Pro Details route has a native-stack title and uses authenticated server e
   assert.match(navigator, /import ProDetails from '\.\.\/screens\/ProDetailsScreen'/);
   assert.match(navigator, /<Stack\.Screen name="ProDetails" component=\{ProDetails\} options=\{\{ title: 'Pro Details' \}\} \/>/);
   assert.match(details, /authApi\.getSubscriptionEntitlements\(\)/);
+  assert.match(details, /Please log in again to view your subscription details/);
   assert.match(details, /const isPro = entitlements\?\.plan === 'pro'/);
-  assert.match(details, /formatPrice\(serverPlan, subscription\?\.billingInterval\)/);
+  assert.doesNotMatch(details, /label="Price"|formatPrice\(serverPlan/);
   assert.doesNotMatch(details, /\$10|\$99|AsyncStorage|@react-native-async-storage/);
 });
 
@@ -40,8 +41,8 @@ test('Pro Details handles loading, retry, Free upgrade, Stripe management, and P
     'Subscription start date',
     'Current billing period',
     'Renewal status',
-    'Price',
   ]) {
     assert.ok(details.includes(`label="${label}"`), `Expected a ${label} detail row`);
   }
+  assert.doesNotMatch(details, /<DetailRow label="Price"/);
 });

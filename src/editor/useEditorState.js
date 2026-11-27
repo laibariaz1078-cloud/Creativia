@@ -1,14 +1,6 @@
 import { useCallback, useReducer, useRef } from 'react';
 import { uid, createFromTemplate } from '../templates';
-const { canRedo, canUndo, reduceEditorState } = require('./editorState.cjs');
-
-function patchElement(design, id, patch) {
-  const index = design.elements.findIndex((element) => element.id === id);
-  if (index < 0) return design;
-  const elements = [...design.elements];
-  elements[index] = { ...elements[index], ...patch };
-  return { ...design, elements };
-}
+const { canRedo, canUndo, patchElement, reduceEditorState } = require('./editorState.cjs');
 
 export function useEditorState() {
   const [, render] = useReducer((version) => version + 1, 0);
@@ -40,10 +32,15 @@ export function useEditorState() {
     ...design,
     elements: [...design.elements, element],
   })), [commit]);
-  const removeElement = useCallback((id) => commit((design) => ({
-    ...design,
-    elements: design.elements.filter((element) => element.id !== id),
-  })), [commit]);
+  const removeElement = useCallback((id) => commit((design) => {
+    const selected = design.elements.find((element) => element.id === id);
+    return {
+      ...design,
+      elements: design.elements.filter((element) => (
+        element.id !== id && (!selected?.groupId || element.groupId !== selected.groupId)
+      )),
+    };
+  }), [commit]);
   const duplicate = useCallback((id) => {
     const newId = 'e' + uid();
     commit((design) => {

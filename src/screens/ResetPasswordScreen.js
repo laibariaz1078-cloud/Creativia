@@ -12,7 +12,7 @@ import {
 } from './passwordFlowUi';
 
 export default function ResetPasswordScreen({ route, navigation }) {
-  const { email, resetAuthorization } = route.params || {};
+  const { recovery } = route.params || {};
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,8 +21,8 @@ export default function ResetPasswordScreen({ route, navigation }) {
 
   const submit = async () => {
     if (busy) return;
-    if (!email || !resetAuthorization) {
-      setError('Password reset authorization is missing or expired. Start again from Forgot password.');
+    if (!recovery) {
+      setError('Open the password recovery link from your email in this app, or verify its recovery code first.');
       return;
     }
     const validationError = validatePassword(newPassword);
@@ -38,12 +38,11 @@ export default function ResetPasswordScreen({ route, navigation }) {
     setBusy(true);
     setError('');
     try {
-      await authApi.resetPassword({ email, resetAuthorization, newPassword, confirmPassword });
+      await authApi.resetPassword({ newPassword });
       setSuccess(true);
     } catch (requestError) {
       const messages = {
-        PASSWORD_RESET_AUTHORIZATION_INVALID: 'Password reset authorization is invalid or expired. Request a new code.',
-        PASSWORD_RESET_AUTHORIZATION_EXPIRED: 'Password reset authorization has expired. Request a new code.',
+        AUTH_REQUIRED: 'The recovery session has expired. Request a new password recovery email.',
       };
       setError(messages[requestError.code] || requestError.message || 'Unable to reset your password.');
     } finally {

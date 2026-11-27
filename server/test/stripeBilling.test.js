@@ -46,8 +46,8 @@ test('Stripe configuration rejects missing credentials and live-mode secret keys
   assert.equal(getStripeConfiguration({
     STRIPE_SECRET_KEY: 'sk_live_do_not_use',
     STRIPE_WEBHOOK_SECRET: 'whsec_test',
-    STRIPE_MONTHLY_PRICE_ID: 'price_1UZY35Jw8xtfdOGx7F9NBoa7',
-    STRIPE_YEARLY_PRICE_ID: 'price_1UZY46Jw8xtfdOGxxGEApHml',
+    STRIPE_MONTHLY_PRICE_ID: 'price_1UZv1cFDT1MVtyRVCuzsVWSG',
+    STRIPE_YEARLY_PRICE_ID: 'price_1UZv4QFDT1MVtyRVDVolqvEt',
   }).enabled, false);
 });
 

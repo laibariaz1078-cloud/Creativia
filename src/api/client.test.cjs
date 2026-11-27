@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { ApiClientError, createApiClient } = require('./client');
+const PREVIEW_API_URL = 'https://boats-legislation-employment-whether.trycloudflare.com';
+const SUPABASE_PROJECT_URL = 'https://project.example.test';
+const SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
+
+process.env.EXPO_PUBLIC_SUPABASE_URL = SUPABASE_PROJECT_URL;
+process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = SUPABASE_PUBLISHABLE_KEY;
 
 function makeSecureStore() {
   const values = new Map();
@@ -12,286 +18,53 @@ function makeSecureStore() {
   };
 }
 
-function jsonResponse(status, body, headers = {}) {
+function jsonResponse(status, body) {
   return {
     status,
     ok: status >= 200 && status < 300,
-    headers,
     async json() { return body; },
   };
 }
 
-test('requires a configured API URL and rejects localhost-only configuration', async () => {
+test('public API requests require a valid reachable API URL', async () => {
   const secureStore = makeSecureStore();
-  const missingUrlClient = createApiClient({ apiBaseUrl: '', secureStore });
-  await assert.rejects(missingUrlClient.login({ email: 'x@y.com', password: 'pass' }), { code: 'API_URL_NOT_CONFIGURED' });
-  const localhostClient = createApiClient({ apiBaseUrl: 'http://localhost:4000', secureStore });
-  await assert.rejects(localhostClient.login({ email: 'x@y.com', password: 'pass' }), { code: 'API_URL_INVALID_FOR_DEVICE' });
-  assert.doesNotThrow(() => createApiClient({ apiBaseUrl: 'http://10.0.2.2:4000', secureStore, fetchImpl: async () => {} }));
-});
-
-test('login stores only the access token in SecureStore and includes cookies', async () => {
-  const secureStore = makeSecureStore();
-  let request;
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
+  await assert.rejects(
+    createApiClient({ apiBaseUrl: '', secureStore }).getSupportConfig(),
+    { code: 'API_URL_NOT_CONFIGURED' },
+  );
+  await assert.rejects(
+    createApiClient({ apiBaseUrl: 'http://localhost:4000', secureStore }).getSupportConfig(),
+    { code: 'API_URL_INVALID_FOR_DEVICE' },
+  );
+  const webRequests = [];
+  const webClient = createApiClient({
+    apiBaseUrl: 'https://boats-legislation-employment-whether.trycloudflare.com',
+    platform: 'web',
     secureStore,
-    fetchImpl: async (url, options) => {
-      request = { url, options };
-      return jsonResponse(200, {
-        user: { id: 'user-id', name: 'Test', email: 'test@example.com' },
-        accessToken: 'access-token',
-      });
+    fetchImpl: async (url) => {
+      webRequests.push(url);
+      return jsonResponse(200, { configured: true });
     },
   });
-
-  const user = await client.login({ email: 'test@example.com', password: 'password' });
-  assert.equal(user.id, 'user-id');
-  assert.equal(secureStore.values.get('cas.auth.accessToken.v1'), 'access-token');
-  assert.equal(request.options.credentials, 'include');
-  assert.equal(request.options.body.includes('password'), true);
-  assert.equal([...secureStore.values.values()].includes('password'), false);
-});
-
-test('registration posts the expected account fields and retains only access token', async () => {
-  const secureStore = makeSecureStore();
-  let request;
-  const client = createApiClient({
+  assert.deepEqual(await webClient.getSupportConfig(), { configured: true });
+  assert.deepEqual(webRequests, ['https://boats-legislation-employment-whether.trycloudflare.com/api/support/config']);
+  assert.doesNotThrow(() => createApiClient({
     apiBaseUrl: 'http://10.0.2.2:4000',
     secureStore,
-    fetchImpl: async (url, options) => {
-      request = { url, options };
-      return jsonResponse(201, {
-        user: { id: 'new-user', name: 'New User', email: 'new@example.com', role: 'user' },
-        accessToken: 'new-access',
-      });
-    },
-  });
-
-  const user = await client.register({
-    name: 'New User',
-    email: 'new@example.com',
-    password: 'strong-password',
-    legalVersion: '2026-11-06',
-  });
-  assert.equal(request.url.endsWith('/api/auth/register'), true);
-  assert.deepEqual(JSON.parse(request.options.body), {
-    name: 'New User',
-    email: 'new@example.com',
-    password: 'strong-password',
-    legalVersion: '2026-11-06',
-  });
-  assert.equal(user.role, 'user');
-  assert.deepEqual([...secureStore.values.values()], ['new-access']);
+    fetchImpl: async () => {},
+  }));
 });
 
-test('password recovery uses the auth endpoints and password change clears only the access token', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'existing-access');
-  const calls = [];
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      return jsonResponse(200, { message: 'ok', resetAuthorization: 'authorization-value' });
-    },
-  });
-
-  await client.requestPasswordReset('person@example.com');
-  await client.verifyPasswordResetCode({ email: 'person@example.com', code: '1234' });
-  await client.resetPassword({
-    email: 'person@example.com',
-    resetAuthorization: 'authorization-value',
-    newPassword: 'new-password',
-    confirmPassword: 'new-password',
-  });
-  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-after-reset');
-  await client.changePassword({
-    currentPassword: 'old-password',
-    newPassword: 'new-password',
-    confirmPassword: 'new-password',
-  });
-
-  assert.deepEqual(calls.map(({ url }) => url.split('/api')[1]), [
-    '/auth/password-reset/request',
-    '/auth/password-reset/verify',
-    '/auth/password-reset/reset',
-    '/auth/change-password',
-  ]);
-  assert.equal(calls[3].options.headers.Authorization, 'Bearer access-after-reset');
-  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
-});
-
-test('Google sign-in posts only the ID token and linking requires an authenticated request', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'current-access');
-  const calls = [];
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      return jsonResponse(200, {
-        user: { id: 'google-user', email: 'person@example.com' },
-        accessToken: 'app-access-token',
-      });
-    },
-  });
-
-  await client.googleLogin({ idToken: 'signed-google-id-token', legalVersion: '2026-11-06' });
-  assert.equal(secureStore.values.get('cas.auth.accessToken.v1'), 'app-access-token');
-  assert.equal(calls[0].url.endsWith('/api/auth/google'), true);
-  assert.deepEqual(JSON.parse(calls[0].options.body), {
-    idToken: 'signed-google-id-token',
-    legalVersion: '2026-11-06',
-  });
-  assert.equal(Object.hasOwn(JSON.parse(calls[0].options.body), 'googleAccessToken'), false);
-
-  await client.linkGoogleAccount({
-    idToken: 'signed-google-id-token',
-    currentPassword: 'current-password',
-  });
-  assert.equal(calls[1].url.endsWith('/api/auth/google/link'), true);
-  assert.equal(calls[1].options.headers.Authorization, 'Bearer app-access-token');
-  assert.deepEqual(JSON.parse(calls[1].options.body), {
-    idToken: 'signed-google-id-token',
-    currentPassword: 'current-password',
-  });
-});
-
-test('account deletion clears only the auth token after server success and leaves local design data alone', async () => {
-    const secureStore = makeSecureStore();
-    await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-    const localStorage = new Map([['cas.designs.v1', '[{"id":"local-design"}]']]);
-    let request;
-    const client = createApiClient({
-      apiBaseUrl: 'http://10.0.2.2:4000',
-      secureStore,
-      fetchImpl: async (url, options) => {
-        request = { url, options };
-        return jsonResponse(204, null);
-      },
-    });
-
-    await client.deleteAccount('current-password');
-    assert.equal(request.url.endsWith('/api/users/me'), true);
-    assert.equal(request.options.method, 'DELETE');
-    assert.deepEqual(JSON.parse(request.options.body), { password: 'current-password' });
-    assert.equal(request.options.headers.Authorization, 'Bearer access-token');
-    assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
-    assert.equal(localStorage.get('cas.designs.v1'), '[{"id":"local-design"}]');
-  });
-
-test('account deletion failure retains the access token so the user can retry', async () => {
-    const secureStore = makeSecureStore();
-    await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-    const client = createApiClient({
-      apiBaseUrl: 'http://10.0.2.2:4000',
-      secureStore,
-      fetchImpl: async () => jsonResponse(503, { error: { code: 'DATABASE_UNAVAILABLE', message: 'Database is currently unavailable.' } }),
-    });
-
-    await assert.rejects(client.deleteAccount('current-password'), { status: 503, code: 'DATABASE_UNAVAILABLE' });
-    assert.equal(secureStore.values.get('cas.auth.accessToken.v1'), 'access-token');
-});
-
-test('network and API errors have useful normalized codes', async () => {
-  const secureStore = makeSecureStore();
-  const networkClient = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async () => { throw new Error('internal network detail'); },
-  });
-  await assert.rejects(networkClient.login({ email: 'x@y.com', password: 'password' }), (error) => {
-    assert.ok(error instanceof ApiClientError);
-    assert.equal(error.code, 'NETWORK_ERROR');
-    assert.equal(error.message.includes('internal network detail'), false);
-    return true;
-  });
-
-  const responseClient = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async () => jsonResponse(401, { error: { code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.' } }),
-  });
-  await assert.rejects(responseClient.login({ email: 'x@y.com', password: 'bad-password' }), {
-    status: 401,
-    code: 'INVALID_CREDENTIALS',
-    message: 'Email or password is incorrect.',
-  });
-});
-
-test('expired access token refreshes once using cookie credentials then retries', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'expired');
-  const calls = [];
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      if (calls.length === 1) return jsonResponse(401, { error: { message: 'expired' } });
-      if (calls.length === 2) return jsonResponse(200, { accessToken: 'refreshed-access' });
-      return jsonResponse(200, { user: { id: 'user-id' } });
-    },
-  });
-
-  const user = await client.getCurrentUser();
-  assert.equal(user.id, 'user-id');
-  assert.equal(calls.length, 3);
-  assert.equal(calls[1].url.endsWith('/api/auth/refresh'), true);
-  assert.equal(calls[1].options.credentials, 'include');
-  assert.equal(secureStore.values.get('cas.auth.accessToken.v1'), 'refreshed-access');
-});
-
-test('profile update uses the authenticated PATCH endpoint', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-  let request;
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      request = { url, options };
-      return jsonResponse(200, {
-        user: { id: 'user-id', name: 'Updated Name', email: 'user@example.com', phone: '555-0144', jobTitle: 'Artist' },
-      });
-    },
-  });
-
-  const user = await client.updateCurrentUser({
-    name: 'Updated Name',
-    email: 'user@example.com',
-    phone: '555-0144',
-    jobTitle: 'Artist',
-  });
-  assert.equal(request.url.endsWith('/api/users/me'), true);
-  assert.equal(request.options.method, 'PATCH');
-  assert.equal(request.options.headers.Authorization, 'Bearer access-token');
-  assert.deepEqual(JSON.parse(request.options.body), {
-    name: 'Updated Name',
-    email: 'user@example.com',
-    phone: '555-0144',
-    jobTitle: 'Artist',
-  });
-  assert.equal(user.phone, '555-0144');
-  assert.equal(user.jobTitle, 'Artist');
-});
-
-test('support configuration and messages use public backend endpoints without authentication', async () => {
-  const secureStore = makeSecureStore();
+test('support configuration and messages remain public backend operations', async () => {
   const requests = [];
   const client = createApiClient({
     apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
+    secureStore: makeSecureStore(),
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
-      if (url.endsWith('/api/support/config')) {
-        return jsonResponse(200, { configured: true, supportEmail: 'support@example.com' });
-      }
-      return jsonResponse(202, { message: 'Your support request was accepted by the email service.' });
+      return url.endsWith('/api/support/config')
+        ? jsonResponse(200, { configured: true, supportEmail: 'support@example.com' })
+        : jsonResponse(202, { message: 'Your support request was accepted by the email service.' });
     },
   });
 
@@ -313,9 +86,9 @@ test('support configuration and messages use public backend endpoints without au
   });
 });
 
-test('support client preserves backend SMTP and validation errors for user display', async () => {
+test('public support and subscription catalog errors remain visible', async () => {
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
+    apiBaseUrl: 'https://api.example.test',
     secureStore: makeSecureStore(),
     fetchImpl: async () => jsonResponse(502, {
       error: {
@@ -324,9 +97,10 @@ test('support client preserves backend SMTP and validation errors for user displ
       },
     }),
   });
+
   await assert.rejects(client.sendSupportMessage({
     email: 'person@example.com',
-    message: 'Please help me with a saved design.',
+    message: 'Please help me.',
   }), {
     status: 502,
     code: 'SUPPORT_EMAIL_AUTH_FAILED',
@@ -334,20 +108,17 @@ test('support client preserves backend SMTP and validation errors for user displ
   });
 });
 
-test('subscription plan catalog is fetched from the backend without authentication', async () => {
-  const secureStore = makeSecureStore();
-  let request;
+test('subscription plan catalog remains a public Supabase Edge Function call', async () => {
   const catalog = {
     plans: [
       { planType: 'monthly', amountMinor: 1000, currency: 'USD', interval: 'MONTH', intervalCount: 1 },
-      { planType: 'yearly', amountMinor: 9900, currency: 'USD', interval: 'YEAR', intervalCount: 1, savingsMinor: 2100 },
+      { planType: 'yearly', amountMinor: 9900, currency: 'USD', interval: 'YEAR', intervalCount: 1 },
     ],
-    recurringCheckoutEnabled: false,
-    checkoutDisabledReason: 'Stripe test-mode prices are not configured. Purchases are unavailable.',
   };
+  let request;
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
     fetchImpl: async (url, options) => {
       request = { url, options };
       return jsonResponse(200, catalog);
@@ -355,137 +126,400 @@ test('subscription plan catalog is fetched from the backend without authenticati
   });
 
   assert.deepEqual(await client.getSubscriptionPlans(), catalog);
-  assert.equal(request.url.endsWith('/api/subscriptions/plans'), true);
-  assert.equal(request.options.method || 'GET', 'GET');
+  assert.equal(request.url, `${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/plans`);
+  assert.equal(request.options.headers.apikey, SUPABASE_PUBLISHABLE_KEY);
   assert.equal(request.options.headers.Authorization, undefined);
-  assert.equal(secureStore.values.size, 0);
 });
 
-test('subscription entitlement access uses the authenticated account endpoint', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
+test('authenticated subscription requests use the Supabase Edge Function and bearer token', async () => {
   let request;
-  const entitlements = { plan: 'free', access: { premiumTemplates: true, premiumFonts: true, advancedEffects: true, advancedLayers: true, advancedEditor: true } };
+  const logs = [];
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
+    apiBaseUrl: `${PREVIEW_API_URL}/api/`,
+    secureStore: makeSecureStore(),
+    logger: { info: (message) => logs.push(message) },
+    supabaseClient: {
+      auth: {
+        async getSession() {
+          return { data: { session: { access_token: 'test-access-token' } }, error: null };
+        },
+      },
+    },
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return jsonResponse(200, { entitlements });
+      return jsonResponse(200, { entitlements: { plan: 'free' } });
     },
   });
 
-  assert.deepEqual(await client.getSubscriptionEntitlements(), entitlements);
-  assert.equal(request.url.endsWith('/api/subscriptions/me'), true);
-  assert.equal(request.options.headers.Authorization, 'Bearer access-token');
+  assert.deepEqual(await client.getSubscriptionEntitlements(), { plan: 'free' });
+  assert.equal(request.url, `${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`);
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.headers.Authorization, 'Bearer test-access-token');
+  assert.deepEqual(logs, [
+    `[CustomStudio Billing] GET ${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`,
+    `[CustomStudio Billing] HTTP 200 GET`,
+  ]);
 });
 
-test('checkout sends only the selected plan and portal access is authenticated', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-  const calls = [];
+test('AI generation sends the prompt with the current Supabase bearer token on web', async () => {
+  const requests = [];
+  const browserValues = new Map();
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      return jsonResponse(200, url.endsWith('/checkout/complete') || url.endsWith('/subscriptions/refresh')
-        ? { synced: true, entitlements: { plan: 'pro' } }
-        : { url: 'https://checkout.stripe.test/session' });
+    apiBaseUrl: 'https://boats-legislation-employment-whether.trycloudflare.com',
+    platform: 'web',
+    webStorage: {
+      getItem(key) { return browserValues.get(key) || null; },
+      setItem(key, value) { browserValues.set(key, value); },
+      removeItem(key) { browserValues.delete(key); },
     },
-  });
-
-  assert.deepEqual(await client.createCheckoutSession('yearly'), {
-    url: 'https://checkout.stripe.test/session',
-  });
-  assert.deepEqual(await client.completeCheckoutSession('cs_test_session123'), {
-    synced: true,
-    entitlements: { plan: 'pro' },
-  });
-  assert.deepEqual(await client.refreshSubscription(), {
-    synced: true,
-    entitlements: { plan: 'pro' },
-  });
-  assert.deepEqual(await client.createCustomerPortalSession(), {
-    url: 'https://checkout.stripe.test/session',
-  });
-  assert.equal(calls[0].url.endsWith('/api/subscriptions/checkout'), true);
-  assert.equal(calls[1].url.endsWith('/api/subscriptions/checkout/complete'), true);
-  assert.deepEqual(JSON.parse(calls[1].options.body), { sessionId: 'cs_test_session123' });
-  assert.equal(calls[2].url.endsWith('/api/subscriptions/refresh'), true);
-  assert.deepEqual(JSON.parse(calls[2].options.body), {});
-  assert.deepEqual(JSON.parse(calls[0].options.body), { planType: 'yearly' });
-  assert.equal(calls[3].url.endsWith('/api/subscriptions/portal'), true);
-  assert.deepEqual(JSON.parse(calls[3].options.body), {});
-  assert.ok(calls.every((call) => call.options.headers.Authorization));
-});
-
-test('download reservation and completion calls require authenticated account requests', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-  const calls = [];
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
+    supabaseClient: {
+      auth: {
+        async getSession() {
+          return { data: { session: { access_token: 'signed-in-access-token' } }, error: null };
+        },
+      },
+    },
     fetchImpl: async (url, options) => {
-      calls.push({ url, options });
-      return jsonResponse(options.method === 'POST' && url.endsWith('/complete') ? 200 : 201, {
-        reservation: { requestId: 'download-request-123456', status: 'reserved' },
+      requests.push({ url, options });
+      return jsonResponse(200, {
+        type: 'text',
+        summary: 'A warm invitation message.',
+        versions: [{ label: 'Warm', text: 'Join us for a joyful celebration.' }],
       });
     },
   });
+  const prompt = 'Write a warm wedding invitation.';
 
-  await client.reserveDownload('download-request-123456');
-  await client.completeDownload('download-request-123456');
-  assert.equal(calls[0].url.endsWith('/api/subscriptions/downloads/reservations'), true);
-  assert.deepEqual(JSON.parse(calls[0].options.body), { requestId: 'download-request-123456' });
-  assert.equal(calls[1].url.endsWith('/api/subscriptions/downloads/reservations/download-request-123456/complete'), true);
-  assert.ok(calls.every((call) => call.options.headers.Authorization === 'Bearer access-token'));
-});
-
-test('refresh-cookie failure clears access token and requires sign-in', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'expired');
-  const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async () => jsonResponse(401, { error: { code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token invalid.' } }),
+  const result = await client.generateAiDesign({
+    module: 'invite',
+    task: 'generate',
+    prompt,
+    selectedText: 'Partner One & Partner Two',
+    selectedElement: { type: 'text', fontFamily: 'Georgia', fontSize: 24, align: 'center' },
   });
 
-  await assert.rejects(client.getCurrentUser(), { code: 'AUTH_REQUIRED', status: 401 });
-  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
+  assert.deepEqual(result.versions, [
+    { label: 'Warm', text: 'Join us for a joyful celebration.' },
+  ]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://boats-legislation-employment-whether.trycloudflare.com/api/ai/generate');
+  assert.equal(requests[0].options.method, 'POST');
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer signed-in-access-token');
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    module: 'invite',
+    task: 'generate',
+    prompt,
+    selectedText: 'Partner One & Partner Two',
+    selectedElement: { type: 'text', fontFamily: 'Georgia', fontSize: 24, align: 'center' },
+  });
 });
 
-test('logout clears the local access token even when the API is unreachable', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
+test('AI errors without a server message expose their HTTP status and code', async () => {
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async () => { throw new Error('offline'); },
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    supabaseClient: {
+      auth: {
+        async getSession() {
+          return { data: { session: { access_token: 'signed-in-access-token' } }, error: null };
+        },
+      },
+    },
+    fetchImpl: async () => jsonResponse(502, { error: { code: 'AI_PROVIDER_ERROR' } }),
   });
 
-  const result = await client.logout();
-  assert.equal(result.serverError.code, 'NETWORK_ERROR');
-  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
+  await assert.rejects(client.generateAiDesign({
+    module: 'card',
+    task: 'generate',
+    prompt: 'Hello',
+  }), (error) => {
+    assert.equal(error.status, 502);
+    assert.equal(error.code, 'AI_PROVIDER_ERROR');
+    assert.equal(error.message, 'AI request failed (HTTP 502; code AI_PROVIDER_ERROR).');
+    return true;
+  });
 });
 
-test('logout sends cookie credentials and clears the local token after success', async () => {
-  const secureStore = makeSecureStore();
-  await secureStore.setItemAsync('cas.auth.accessToken.v1', 'access-token');
-  let request;
+test('subscription requests use the Supabase Edge Function regardless of API prefixes', async () => {
+  const urls = [];
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
-    secureStore,
-    fetchImpl: async (url, options) => {
-      request = { url, options };
-      return jsonResponse(204, null);
+    apiBaseUrl: 'http://10.0.2.2:4000//api//',
+    secureStore: makeSecureStore(),
+    logger: { info() {} },
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return jsonResponse(200, { plans: [] });
     },
   });
 
-  const result = await client.logout();
-  assert.equal(result.serverError, null);
-  assert.equal(request.url.endsWith('/api/auth/logout'), true);
-  assert.equal(request.options.credentials, 'include');
-  assert.equal(secureStore.values.has('cas.auth.accessToken.v1'), false);
+  await client.getSubscriptionPlans();
+  assert.deepEqual(urls, [`${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/plans`]);
+});
+
+test('configured preview URL is shared by Google consent, subscription, and Stripe Checkout requests', async () => {
+  const previousUrl = process.env.EXPO_PUBLIC_API_URL;
+  const previousEnvironment = process.env.EXPO_PUBLIC_APP_ENV;
+  const previousSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const previousSupabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  process.env.EXPO_PUBLIC_API_URL = PREVIEW_API_URL;
+  process.env.EXPO_PUBLIC_APP_ENV = 'preview';
+  process.env.EXPO_PUBLIC_SUPABASE_URL = SUPABASE_PROJECT_URL;
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = SUPABASE_PUBLISHABLE_KEY;
+  const requests = [];
+  const client = createApiClient({
+    secureStore: makeSecureStore(),
+    supabaseClient: {
+      auth: {
+        async signInWithIdToken() {
+          return {
+            data: {
+              user: { id: 'preview-user', email: 'person@example.com' },
+              session: { access_token: 'preview-session' },
+            },
+            error: null,
+          };
+        },
+        async getSession() {
+          return { data: { session: { access_token: 'preview-session' } }, error: null };
+        },
+      },
+      from() {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async single() {
+                    return {
+                      data: {
+                        id: 'preview-user',
+                        name: 'Preview User',
+                        phone: '',
+                        job_title: '',
+                        role: 'user',
+                        password_login_enabled: false,
+                      },
+                      error: null,
+                    };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    },
+    googleIdTokenProvider: async () => 'verified-google-token',
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      if (url.endsWith('/api/auth/google/consent')) return { status: 204, ok: true };
+      if (url.endsWith('/functions/v1/stripe-billing/me')) return jsonResponse(200, { entitlements: { plan: 'free' } });
+      return jsonResponse(201, { url: 'https://checkout.stripe.com/session' });
+    },
+  });
+
+  try {
+    await client.googleLogin({ legalVersion: '2026-11-06.1' });
+    assert.deepEqual(await client.getSubscriptionEntitlements(), { plan: 'free' });
+    assert.deepEqual(await client.createCheckoutSession('monthly'), {
+      url: 'https://checkout.stripe.com/session',
+    });
+    assert.deepEqual(requests.map(({ url, options }) => [url, options.method || 'GET']), [
+      [`${PREVIEW_API_URL}/api/auth/google/consent`, 'POST'],
+      [`${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`, 'GET'],
+      [`${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/checkout`, 'POST'],
+    ]);
+  } finally {
+    if (previousUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = previousUrl;
+    if (previousEnvironment === undefined) delete process.env.EXPO_PUBLIC_APP_ENV;
+    else process.env.EXPO_PUBLIC_APP_ENV = previousEnvironment;
+    if (previousSupabaseUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = previousSupabaseUrl;
+    if (previousSupabaseKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = previousSupabaseKey;
+  }
+});
+
+test('preview and production reject HTTP API URLs without making a request', async () => {
+  const previousEnvironment = process.env.EXPO_PUBLIC_APP_ENV;
+  let requests = 0;
+  try {
+    for (const environment of ['preview', 'production']) {
+      process.env.EXPO_PUBLIC_APP_ENV = environment;
+      const client = createApiClient({
+        apiBaseUrl: 'http://api.example.test',
+        secureStore: makeSecureStore(),
+        fetchImpl: async () => {
+          requests += 1;
+          return jsonResponse(200, {});
+        },
+      });
+      await assert.rejects(client.getSupportConfig(), {
+        code: 'API_URL_MUST_USE_HTTPS',
+      });
+    }
+    assert.equal(requests, 0);
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.EXPO_PUBLIC_APP_ENV;
+    else process.env.EXPO_PUBLIC_APP_ENV = previousEnvironment;
+  }
+});
+
+test('subscription and checkout show a clear connection error when Supabase is unreachable', async () => {
+  const client = createApiClient({
+    apiBaseUrl: PREVIEW_API_URL,
+    secureStore: makeSecureStore(),
+    supabaseClient: {
+      auth: {
+        async getSession() {
+          return { data: { session: { access_token: 'preview-session' } }, error: null };
+        },
+      },
+    },
+    fetchImpl: async () => { throw new Error('private network detail'); },
+  });
+
+  for (const request of [
+    () => client.getSubscriptionEntitlements(),
+    () => client.createCheckoutSession('monthly'),
+  ]) {
+    await assert.rejects(request(), (error) => {
+      assert.equal(error.code, 'NETWORK_ERROR');
+      assert.equal(error.message, 'Could not reach the subscription service. Check your internet connection.');
+      assert.equal(error.message.includes('private network detail'), false);
+      return true;
+    });
+  }
+});
+
+test('authenticated Supabase operations fail closed when no session is configured', async () => {
+  let requests = 0;
+  const previousUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const previousKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+  delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  try {
+    const client = createApiClient({
+      apiBaseUrl: 'https://api.example.test',
+      secureStore: makeSecureStore(),
+      fetchImpl: async () => {
+        requests += 1;
+        return jsonResponse(200, {});
+      },
+    });
+
+    await assert.rejects(client.createCheckoutSession('monthly'), {
+      code: 'SUPABASE_NOT_CONFIGURED',
+    });
+    await assert.rejects(client.getSubscriptionEntitlements(), {
+      code: 'SUPABASE_NOT_CONFIGURED',
+    });
+    await assert.rejects(client.reserveDownload('download-request-123456'), {
+      code: 'SUPABASE_NOT_CONFIGURED',
+    });
+    assert.equal(requests, 0);
+  } finally {
+    if (previousUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = previousKey;
+  }
+});
+
+test('authenticated API requests ask the user to log in again when no access token is available', async () => {
+  let requests = 0;
+  for (const session of [null, {}]) {
+    const client = createApiClient({
+      apiBaseUrl: 'https://api.example.test',
+      secureStore: makeSecureStore(),
+      logger: { info() {} },
+      supabaseClient: {
+        auth: {
+          async getSession() {
+            return { data: { session }, error: null };
+          },
+        },
+      },
+      fetchImpl: async () => {
+        requests += 1;
+        return jsonResponse(200, {});
+      },
+    });
+
+    await assert.rejects(client.getSubscriptionEntitlements(), {
+      code: 'AUTH_REQUIRED',
+      message: 'Please log in again to continue.',
+    });
+  }
+  assert.equal(requests, 0);
+});
+
+test('network failures do not expose internal backend errors', async () => {
+  const client = createApiClient({
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    fetchImpl: async () => { throw new Error('internal network detail'); },
+  });
+
+  await assert.rejects(client.getSupportConfig(), (error) => {
+    assert.ok(error instanceof ApiClientError);
+    assert.equal(error.code, 'API_SERVER_UNREACHABLE');
+    assert.equal(error.message.includes('internal network detail'), false);
+    return true;
+  });
+});
+
+test('non-JSON Edge Function responses report safe errors without exposing response bodies', async () => {
+  const client = createApiClient({
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    fetchImpl: async () => ({
+      status: 502,
+      ok: false,
+      headers: { get: () => 'text/html; charset=utf-8' },
+      async json() { throw new Error('private proxy response'); },
+    }),
+  });
+
+  await assert.rejects(client.getSubscriptionPlans(), (error) => {
+    assert.ok(error instanceof ApiClientError);
+    assert.equal(error.status, 502);
+    assert.equal(error.code, 'INVALID_SERVER_RESPONSE');
+    assert.equal(error.message, 'The subscription service returned an invalid response.');
+    assert.equal(error.message.includes('private proxy response'), false);
+    return true;
+  });
+});
+
+test('authentication does not fall back to the legacy API when Supabase is missing', async () => {
+  let requests = 0;
+  const previousUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const previousKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const previousAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+  delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  try {
+    const client = createApiClient({
+      apiBaseUrl: 'https://api.example.test',
+      secureStore: makeSecureStore(),
+      fetchImpl: async () => {
+        requests += 1;
+        return jsonResponse(200, {});
+      },
+    });
+    await assert.rejects(
+      client.login({ email: 'person@example.com', password: 'password' }),
+      { code: 'SUPABASE_NOT_CONFIGURED' },
+    );
+    assert.equal(requests, 0);
+  } finally {
+    if (previousUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = previousKey;
+    if (previousAnonKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = previousAnonKey;
+  }
 });

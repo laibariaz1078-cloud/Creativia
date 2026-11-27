@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "CustomStudio App",
+    "name": "CustomApp Studio",
     "slug": "customapp-studio",
     "version": "1.0.0",
     "scheme": "customstudio",
@@ -32,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow CustomStudio App to access your photos to add them to designs.",
+          "photosPermission": "Allow CustomApp Studio to access your photos to add them to designs.",
           "microphonePermission": false
         }
       ],

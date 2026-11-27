@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,7 +22,11 @@ import {
   SUBSCRIPTION_FEATURES,
 } from '../config/subscriptionDisplayConfig';
 import * as authApi from '../api/client';
-const { getStripeCheckoutSessionId } = require('../utils/stripeCheckoutReturn.cjs');
+const {
+  getStripeCheckoutSessionId,
+  waitForProEntitlement,
+} = require('../utils/stripeCheckoutReturn.cjs');
+const { subscribeToAppResume } = require('../utils/subscriptionRefresh.cjs');
 
 const PLAN_DETAILS = {
   free: {
@@ -150,6 +155,7 @@ export default function SubscriptionScreen({ navigation, route }) {
   const [account, setAccount] = useState(null);
   const [entitlements, setEntitlements] = useState(null);
   const [planCatalog, setPlanCatalog] = useState(null);
+  const [planCatalogError, setPlanCatalogError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [accountLoading, setAccountLoading] = useState(true);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -162,6 +168,27 @@ export default function SubscriptionScreen({ navigation, route }) {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    const appStateSubscription = subscribeToAppResume(AppState, async () => {
+      try {
+        if (!(await authApi.hasAccessToken())) {
+          if (active) {
+            setSignedIn(false);
+            setEntitlements(null);
+          }
+          return;
+        }
+        const result = await authApi.refreshSubscription();
+        if (active) {
+          setSignedIn(true);
+          setEntitlements(result?.entitlements || null);
+          setAccountError('');
+        }
+      } catch (error) {
+        if (active) {
+          setAccountError(`Could not refresh subscription after returning to the app: ${error.message || 'try again shortly.'}`);
+        }
+      }
+    });
     setAccountLoading(true);
     setAccountError('');
     (async () => {
@@ -169,10 +196,12 @@ export default function SubscriptionScreen({ navigation, route }) {
         const hasToken = await authApi.hasAccessToken();
         if (!active) return;
         setSignedIn(hasToken);
+        setPlanCatalogError('');
         try {
           setPlanCatalog(await authApi.getSubscriptionPlans());
-        } catch (_error) {
+        } catch (error) {
           setPlanCatalog(null);
+          setPlanCatalogError(error.message || 'Could not load Subscription plan verification. Check your API connection.');
         }
         if (!active) return;
         if (!hasToken) {
@@ -227,7 +256,10 @@ export default function SubscriptionScreen({ navigation, route }) {
         if (active) setAccountLoading(false);
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
   }, [returnPlan]));
 
   const currentPlan = entitlements?.plan === 'pro'
@@ -260,7 +292,9 @@ export default function SubscriptionScreen({ navigation, route }) {
     if (!planCatalog?.recurringCheckoutEnabled) {
       Alert.alert(
         'Checkout unavailable',
-        planCatalog?.checkoutDisabledReason || 'Stripe Test-mode prices are not verified. No payment was started.',
+        planCatalog?.checkoutDisabledReason
+          || planCatalogError
+          || 'Stripe Test-mode prices are not verified. No payment was started.',
       );
       return;
     }
@@ -279,30 +313,82 @@ export default function SubscriptionScreen({ navigation, route }) {
       return;
     }
 
+    let browserResult;
     try {
-      const browserResult = await WebBrowser.openAuthSessionAsync(checkoutUrl, 'customstudio://subscription-return');
+      browserResult = await WebBrowser.openAuthSessionAsync(checkoutUrl, 'customstudio://subscription-return');
+    } catch (error) {
+      const safeDiagnostic = (value) => (
+        typeof value === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value) ? value : undefined
+      );
+      console.warn('[subscription] Checkout browser launch failed', {
+        platform: Platform.OS,
+        resultType: 'error',
+        errorName: safeDiagnostic(error?.name),
+        errorCode: safeDiagnostic(error?.code),
+      });
+      Alert.alert(
+        'Could not open Checkout',
+        'The browser could not be opened. Check that a browser is installed and try again.',
+      );
+      setCheckoutBusy(false);
+      return;
+    }
+
+    const nativeLaunchFailed = browserResult.type === 'locked'
+      || (Platform.OS === 'android' && browserResult.type === 'cancel')
+      || !['success', 'opened', 'cancel', 'dismiss'].includes(browserResult.type);
+    const userCancelled = browserResult.type === 'cancel' || browserResult.type === 'dismiss';
+    const browserOutcome = nativeLaunchFailed
+      ? 'launch_failed'
+      : browserResult.type === 'success'
+        ? 'redirect_received'
+        : userCancelled
+          ? 'user_cancelled'
+          : 'opened';
+    console.info('[subscription] Checkout browser result', {
+      platform: Platform.OS,
+      resultType: browserResult.type,
+      outcome: browserOutcome,
+    });
+    if (nativeLaunchFailed) {
+      Alert.alert(
+        'Could not open Checkout',
+        'The browser could not be opened. Check that a browser is installed and try again.',
+      );
+      setCheckoutBusy(false);
+      return;
+    }
+    if (userCancelled) {
+      setCheckoutBusy(false);
+      return;
+    }
+
+    try {
       let latestEntitlements = null;
+      let paymentVerified = false;
       const sessionId = browserResult.type === 'success'
         ? getStripeCheckoutSessionId(browserResult.url)
         : null;
-      console.info('[subscription] Checkout browser returned', {
-        resultType: browserResult.type,
-        redirectReceived: Boolean(browserResult.url),
-        sessionIdPresent: Boolean(sessionId),
-      });
       if (browserResult.type === 'success' && browserResult.url) {
         if (sessionId) {
           console.info('[subscription] Sending authenticated Checkout verification', { sessionIdPresent: true });
           const result = await authApi.completeCheckoutSession(sessionId);
           latestEntitlements = result.entitlements || null;
+          paymentVerified = result.paymentVerified === true;
           console.info('[subscription] Checkout return verification completed', {
-            synced: result.synced === true,
+            paymentVerified,
           });
         } else {
           console.warn('[subscription] Checkout return did not include a valid Test-mode session ID');
         }
       }
       latestEntitlements = latestEntitlements || await authApi.getSubscriptionEntitlements();
+      if (paymentVerified && latestEntitlements?.plan !== 'pro') {
+        latestEntitlements = await waitForProEntitlement(
+          latestEntitlements,
+          () => authApi.getSubscriptionEntitlements(),
+        );
+      }
       setEntitlements(latestEntitlements);
       if (browserResult.type === 'success' && latestEntitlements?.plan !== 'pro') {
         Alert.alert(
@@ -317,7 +403,7 @@ export default function SubscriptionScreen({ navigation, route }) {
       });
       Alert.alert(
         'Could not refresh subscription',
-        `Checkout was opened, but the backend could not verify the subscription yet. ${error.message || 'Refresh your plan shortly.'}`,
+        `The backend could not verify the subscription yet. ${error.message || 'Refresh your plan shortly.'}`,
       );
     } finally {
       setCheckoutBusy(false);
@@ -376,6 +462,11 @@ export default function SubscriptionScreen({ navigation, route }) {
               onPress={() => setSelectedPlan(plan)}
             />
           ))}
+          {planCatalogError ? (
+            <Text accessibilityRole="alert" style={styles.accountError}>
+              {planCatalogError}
+            </Text>
+          ) : null}
 
           <View style={styles.summaryCard}>
             <View style={styles.summaryIcon}><Ionicons name="receipt-outline" size={19} color={C.accent} /></View>
@@ -452,10 +543,10 @@ export default function SubscriptionScreen({ navigation, route }) {
             ))}
           </View>
 
-          <View style={styles.paymentsNote}>
+          {/* <View style={styles.paymentsNote}>
             <Ionicons name="time-outline" size={19} color={C.primary} />
             <Text style={styles.paymentsText}>Checkout uses Stripe test mode. Pro access changes only after the backend verifies the subscription.</Text>
-          </View>
+          </View> */}
           <Primary title="Continue with Free" icon="arrow-forward" style={styles.freeCta} onPress={continueFree} />
           <Primary
             title={checkoutBusy ? 'Opening Stripe Checkout' : 'Continue to Pro'}

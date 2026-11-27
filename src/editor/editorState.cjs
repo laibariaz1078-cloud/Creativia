@@ -8,6 +8,31 @@ function boundedFuture(future, state) {
   return [state, ...future].slice(0, MAX_HISTORY);
 }
 
+function patchElement(design, id, patch) {
+  const selected = design.elements.find((element) => element.id === id);
+  if (!selected) return design;
+  const deltaX = typeof patch.x === 'number' ? patch.x - selected.x : 0;
+  const deltaY = typeof patch.y === 'number' ? patch.y - selected.y : 0;
+  const elements = design.elements.map((element) => {
+    if (element.id === id) return { ...element, ...patch };
+    if (!selected.groupId || element.groupId !== selected.groupId) return element;
+    const updateVisibility = selected.groupRole === 'contact-value'
+      && element.groupRole === 'contact-icon'
+      && typeof patch.text === 'string';
+    if (!deltaX && !deltaY && !updateVisibility) return element;
+    const updated = {
+      ...element,
+      ...(deltaX ? { x: element.x + deltaX } : {}),
+      ...(deltaY ? { y: element.y + deltaY } : {}),
+    };
+    if (updateVisibility) {
+      updated.visible = patch.text.trim().length > 0;
+    }
+    return updated;
+  });
+  return { ...design, elements };
+}
+
 function reduceEditorState(state, action) {
   if (action.type === 'init') {
     return { past: [], present: action.design, future: [], transaction: null };
@@ -24,6 +49,7 @@ function reduceEditorState(state, action) {
     return {
       ...state,
       present,
+      future: [],
       transaction: state.transaction || { present: state.present },
     };
   }
@@ -44,12 +70,10 @@ function reduceEditorState(state, action) {
   if (action.type === 'commit') {
     const present = action.update(state.present);
     if (present === state.present) return state;
-    let past = state.past;
-    if (state.transaction && state.transaction.present !== state.present) {
-      past = boundedHistory(past, state.transaction.present);
-    }
+    const baseline = state.transaction?.present || state.present;
+    const past = boundedHistory(state.past, baseline);
     return {
-      past: boundedHistory(past, state.present),
+      past,
       present,
       future: [],
       transaction: null,
@@ -108,4 +132,4 @@ function canRedo(state) {
   return !!state && state.future.length > 0 && !state.transaction;
 }
 
-module.exports = { MAX_HISTORY, canRedo, canUndo, reduceEditorState };
+module.exports = { MAX_HISTORY, canRedo, canUndo, patchElement, reduceEditorState };

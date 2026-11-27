@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { C, Primary, RADIUS, SPACE, TYPE } from '../components/ui';
 import BottomTabs from '../components/BottomTabs';
 import * as authApi from '../api/client';
+import { subscribeToAppResume } from '../utils/subscriptionRefresh.cjs';
 
 function formatDate(value) {
   if (!value) return 'Unavailable';
@@ -45,7 +46,7 @@ function getRenewalStatus(subscription) {
   if (!subscription) return 'Not applicable';
   if (subscription.cancelAtPeriodEnd) return 'Cancellation scheduled';
   if (subscription.status === 'canceled') return 'Not renewing';
-  if (subscription.status === 'active') return 'Renews automatically';
+  if (subscription.status === 'active') return 'Renews manually';
   return 'Unavailable';
 }
 
@@ -73,6 +74,7 @@ export default function ProDetailsScreen({ navigation }) {
       setSignedIn(authenticated);
       if (!authenticated) {
         setEntitlements(null);
+        setError('Please log in again to view your subscription details.');
         return;
       }
       const currentEntitlements = await authApi.getSubscriptionEntitlements();
@@ -90,7 +92,13 @@ export default function ProDetailsScreen({ navigation }) {
   useFocusEffect(useCallback(() => {
     let active = true;
     loadDetails(() => active);
-    return () => { active = false; };
+    const appStateSubscription = subscribeToAppResume(AppState, () => {
+      if (active) loadDetails(() => active);
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
   }, [loadDetails]));
 
   const subscription = entitlements?.subscription || null;
@@ -177,11 +185,11 @@ export default function ProDetailsScreen({ navigation }) {
           <DetailRow label="Renewal status" value={unavailable
             ? 'Unavailable'
             : getRenewalStatus(subscription)} />
-          <DetailRow label="Price" value={unavailable
+          {/* <DetailRow label="Price" value={unavailable
             ? 'Unavailable'
             : isPro
               ? formatPrice(serverPlan, subscription?.billingInterval)
-              : 'Not applicable'} />
+              : 'Not applicable'} /> */}
           {subscription?.provider === 'stripe' ? (
             <DetailRow label="Cancellation" value={unavailable ? 'Unavailable' : cancellation} />
           ) : null}

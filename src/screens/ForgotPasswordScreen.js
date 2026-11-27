@@ -23,7 +23,8 @@ export default function ForgotPasswordScreen({ navigation }) {
       const result = await authApi.requestPasswordReset(normalizedEmail);
       navigation.navigate('VerifyEmailOTP', {
         email: normalizedEmail,
-        retryAfterSeconds: result.retryAfterSeconds,
+        retryAfterSeconds: 60,
+        message: result.message,
       });
     } catch (requestError) {
       setError(requestError.code === 'PASSWORD_RESET_EMAIL_NOT_CONFIGURED'
