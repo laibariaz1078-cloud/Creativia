@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Btn, C, RADIUS, SPACE, TYPE } from './ui';
-import { generateAiDesign } from '../api/client';
+import { generateAiDesign, testConnection } from '../api/client';
 
 const TEXT_TASKS = [
   { key: 'generate', label: 'Generate', icon: 'sparkles-outline' },
@@ -130,6 +131,7 @@ export default function AiAssistantModal({
   const [prompt, setPrompt] = useState('');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [testingConnection, setTestingConnection] = useState(false);
   const [error, setError] = useState('');
   const [response, setResponse] = useState(null);
   const [selectedVersion, setSelectedVersion] = useState(0);
@@ -150,6 +152,21 @@ export default function AiAssistantModal({
     setSelectedVersion(0);
     setPrivacyAccepted(false);
     onClose();
+  };
+
+  const checkConnection = async () => {
+    setTestingConnection(true);
+    try {
+      const result = await testConnection();
+      Alert.alert(
+        'Connection successful',
+        result?.ok ? 'The CustomApp API server is reachable.' : 'The API responded without confirming its health.',
+      );
+    } catch (requestError) {
+      Alert.alert('Connection failed', requestError?.message || 'The API health check failed.');
+    } finally {
+      setTestingConnection(false);
+    }
   };
 
   const generate = async () => {
@@ -194,6 +211,12 @@ export default function AiAssistantModal({
         setError('Your sign-in has expired. Please sign in again.');
       } else if (code === 'API_SERVER_UNREACHABLE') {
         setError('Could not reach the CustomApp API server.');
+      } else if (code === 'API_REQUEST_TIMEOUT') {
+        setError('The API request timed out. The Render server may still be waking up; please try again.');
+      } else if (code === 'API_NO_INTERNET') {
+        setError('There is no internet connection. Check your connection and try again.');
+      } else if (code === 'API_SERVER_WAKING') {
+        setError('The API server did not respond after retries. It may still be waking up; please try again.');
       } else if (code === 'AI_NETWORK_ERROR') {
         setError("The API server could not connect to Google Gemini. Check the server's outbound connection and try again.");
       } else if (code === 'AI_REQUEST_TIMEOUT') {
@@ -392,6 +415,18 @@ export default function AiAssistantModal({
               </Text>
             </TouchableOpacity>
 
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Test connection"
+              disabled={loading || testingConnection}
+              onPress={checkConnection}
+              style={styles.connectionTestButton}
+            >
+              <Text style={styles.connectionTestText}>
+                {testingConnection ? 'Testing connection...' : 'Test connection'}
+              </Text>
+            </TouchableOpacity>
+
             {error ? (
               <View accessibilityRole="alert" style={styles.errorCard}>
                 <Ionicons name="alert-circle-outline" size={18} color="#B42318" />
@@ -508,6 +543,8 @@ const styles = StyleSheet.create({
   contextText: { flex: 1, color: C.muted, fontSize: TYPE.caption, marginLeft: SPACE.xs },
   privacyRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: SPACE.sm, paddingVertical: SPACE.xs },
   privacyText: { flex: 1, color: C.muted, fontSize: 11, lineHeight: 16, marginLeft: SPACE.xs },
+  connectionTestButton: { alignSelf: 'flex-start', paddingVertical: SPACE.xs },
+  connectionTestText: { color: C.accent, fontSize: TYPE.caption, fontWeight: '700' },
   errorCard: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: '#F2D1D1', backgroundColor: '#FFF5F5', borderRadius: RADIUS.md, padding: SPACE.sm, marginTop: SPACE.sm },
   errorText: { flex: 1, color: '#B42318', fontSize: TYPE.caption, lineHeight: 18, marginLeft: SPACE.xs },
   previewCard: { marginTop: SPACE.sm, borderWidth: 1, borderColor: C.border, borderRadius: RADIUS.md, backgroundColor: '#FFFFFF', padding: SPACE.sm },

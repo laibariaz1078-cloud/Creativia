@@ -13,6 +13,9 @@ export default function App() {
   useEffect(() => {
     let active = true;
     let lastHandledUrl = '';
+    authApi.testConnection().catch((error) => {
+      console.warn('[CustomStudio API] Startup health check failed.', error?.message || 'Unknown error');
+    });
     const handleAuthUrl = async (url) => {
       if (!active || typeof url !== 'string' || !url.startsWith('customstudio://auth/callback')) return;
       if (url === lastHandledUrl) return;

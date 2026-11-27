@@ -53,7 +53,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 Remove-Variable accessSecret, envText, utf8NoBom
 ```
 
-`JWT_ACCESS_SECRET` must be at least 32 characters. Keep `.env` private and use a different random secret in each environment. The refresh token is an opaque random value; only its SHA-256 hash is stored in MongoDB, so no refresh signing secret is required.
+`JWT_ACCESS_SECRET` (or the compatibility alias `JWT_SECRET`) must be at least 32 characters. Keep `.env` private and use a different random secret in each environment. The refresh token is an opaque random value; only its SHA-256 hash is stored in MongoDB, so no refresh signing secret is required.
 
 `CLIENT_ORIGIN` accepts one or more exact browser origins separated by commas, for example `http://localhost:8081`. Native app requests and command-line requests generally do not send a browser `Origin` header; browser requests are allowed only for configured origins.
 
@@ -103,7 +103,7 @@ For a normal start:
 npm start
 ```
 
-The API listens on port `4000` by default. Set `PORT` in `.env` to use another port. The server still starts if `MONGODB_URI` is missing or MongoDB cannot be reached; the health endpoint reports the database as disconnected and returns HTTP 503 until a connection is established.
+The API listens on port `5000` by default, or on Render's `PORT` value, and binds to `0.0.0.0`. Set `PORT` in `.env` to use another port. The server still starts if `MONGODB_URI` is missing or MongoDB cannot be reached; `/health` remains a lightweight `{ "ok": true }` liveness route, while `/api/health` reports database status and returns HTTP 503 until Supabase is connected. Missing backend environment variables are listed by name in the startup log.
 
 ## Test the health endpoint
 

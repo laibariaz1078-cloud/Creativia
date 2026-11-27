@@ -58,7 +58,7 @@ test('public API requests require a valid reachable API URL', async () => {
 test('support configuration and messages remain public backend operations', async () => {
   const requests = [];
   const client = createApiClient({
-    apiBaseUrl: 'http://10.0.2.2:4000',
+    apiBaseUrl: 'https://api.example.test',
     secureStore: makeSecureStore(),
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
@@ -156,8 +156,8 @@ test('authenticated subscription requests use the Supabase Edge Function and bea
   assert.equal(request.options.method, 'GET');
   assert.equal(request.options.headers.Authorization, 'Bearer test-access-token');
   assert.deepEqual(logs, [
-    `[CustomStudio Billing] GET ${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`,
-    `[CustomStudio Billing] HTTP 200 GET`,
+    `[CustomStudio API] GET ${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`,
+    `[CustomStudio API] HTTP 200 GET ${SUPABASE_PROJECT_URL}/functions/v1/stripe-billing/me`,
   ]);
 });
 
@@ -205,6 +205,7 @@ test('AI generation sends the prompt with the current Supabase bearer token on w
   assert.equal(requests[0].url, 'https://boats-legislation-employment-whether.trycloudflare.com/api/ai/generate');
   assert.equal(requests[0].options.method, 'POST');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer signed-in-access-token');
+  assert.equal(requests[0].options.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(requests[0].options.body), {
     module: 'invite',
     task: 'generate',
@@ -212,6 +213,72 @@ test('AI generation sends the prompt with the current Supabase bearer token on w
     selectedText: 'Partner One & Partner Two',
     selectedElement: { type: 'text', fontFamily: 'Georgia', fontSize: 24, align: 'center' },
   });
+});
+
+test('API URLs normalize the base prefix and health checks target the server root', async () => {
+  const requests = [];
+  const logs = [];
+  const client = createApiClient({
+    apiBaseUrl: '  https://api.example.test//api///  ',
+    secureStore: makeSecureStore(),
+    logger: { log: (message) => logs.push(message) },
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return jsonResponse(200, { ok: true });
+    },
+  });
+
+  assert.deepEqual(await client.getSupportConfig(), { ok: true });
+  assert.deepEqual(await client.testConnection(), { ok: true });
+  assert.deepEqual(requests.map(({ url }) => url), [
+    'https://api.example.test/api/support/config',
+    'https://api.example.test/health',
+  ]);
+  assert.equal(requests[0].options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(logs, [
+    '[CustomStudio API] GET https://api.example.test/api/support/config',
+    '[CustomStudio API] HTTP 200 GET https://api.example.test/api/support/config',
+    '[CustomStudio API] GET https://api.example.test/health',
+    '[CustomStudio API] HTTP 200 GET https://api.example.test/health',
+  ]);
+});
+
+test('network failures retry three times and distinguish offline from timeout', async () => {
+  let attempts = 0;
+  const client = createApiClient({
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    networkRetryDelayMs: 0,
+    sleep: async () => {},
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts < 4) throw new Error('network failed');
+      return jsonResponse(200, { configured: true });
+    },
+  });
+
+  assert.deepEqual(await client.getSupportConfig(), { configured: true });
+  assert.equal(attempts, 4);
+
+  const offlineClient = createApiClient({
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    networkRetryDelayMs: 0,
+    maxNetworkRetries: 0,
+    isOnline: false,
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  await assert.rejects(offlineClient.getSupportConfig(), { code: 'API_NO_INTERNET' });
+
+  const timeoutClient = createApiClient({
+    apiBaseUrl: 'https://api.example.test',
+    secureStore: makeSecureStore(),
+    requestTimeoutMs: 1,
+    maxNetworkRetries: 0,
+    logger: { log() {} },
+    fetchImpl: async () => new Promise(() => {}),
+  });
+  await assert.rejects(timeoutClient.getSupportConfig(), { code: 'API_REQUEST_TIMEOUT' });
 });
 
 test('AI errors without a server message expose their HTTP status and code', async () => {
@@ -370,6 +437,8 @@ test('subscription and checkout show a clear connection error when Supabase is u
   const client = createApiClient({
     apiBaseUrl: PREVIEW_API_URL,
     secureStore: makeSecureStore(),
+    networkRetryDelayMs: 0,
+    maxNetworkRetries: 0,
     supabaseClient: {
       auth: {
         async getSession() {
@@ -403,6 +472,8 @@ test('authenticated Supabase operations fail closed when no session is configure
     const client = createApiClient({
       apiBaseUrl: 'https://api.example.test',
       secureStore: makeSecureStore(),
+      networkRetryDelayMs: 0,
+      maxNetworkRetries: 0,
       fetchImpl: async () => {
         requests += 1;
         return jsonResponse(200, {});
@@ -459,12 +530,14 @@ test('network failures do not expose internal backend errors', async () => {
   const client = createApiClient({
     apiBaseUrl: 'https://api.example.test',
     secureStore: makeSecureStore(),
+    networkRetryDelayMs: 0,
+    maxNetworkRetries: 0,
     fetchImpl: async () => { throw new Error('internal network detail'); },
   });
 
   await assert.rejects(client.getSupportConfig(), (error) => {
     assert.ok(error instanceof ApiClientError);
-    assert.equal(error.code, 'API_SERVER_UNREACHABLE');
+    assert.equal(error.code, 'API_SERVER_WAKING');
     assert.equal(error.message.includes('internal network detail'), false);
     return true;
   });

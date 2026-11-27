@@ -46,9 +46,13 @@ router.post('/generate',
   requireSupabaseBackend,
   aiLimiter,
   validateBody(aiBodySchema),
-  async (req, res) => {
-    const result = await generateGeminiDesign(req.validatedBody);
-    res.json(result);
+  async (req, res, next) => {
+    try {
+      const result = await generateGeminiDesign(req.validatedBody);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
   },
 );
 

@@ -40,6 +40,9 @@ app.use('/api/stripe/webhook', stripeWebhookRoutes);
 app.use('/api/webhooks/stripe', stripeWebhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+app.get('/health', (_req, res) => {
+  res.json({ ok: true });
+});
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

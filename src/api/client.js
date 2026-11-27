@@ -3,57 +3,11 @@ const LEGACY_AUTH_PROVIDER_KEY = 'cas.auth.provider.v1';
 const AUTH_CALLBACK_URL = 'customstudio://auth/callback';
 const { LEGAL_VERSION } = require('../config/legalConfig.cjs');
 const { getAuthStorage } = require('./authStorage.cjs');
-
-class ApiClientError extends Error {
-  constructor(message, { status = 0, code = 'REQUEST_FAILED', details } = {}) {
-    super(message);
-    this.name = 'ApiClientError';
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
-
-function normalizeBaseUrl(value, platform) {
-  let url = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
-  if (!/^https?:\/\/[^/\s]+(?:\/.*)?$/i.test(url)) {
-    throw new ApiClientError(
-      'API URL is not configured. Set EXPO_PUBLIC_API_URL and restart Expo.',
-      { code: 'API_URL_NOT_CONFIGURED' },
-    );
-  }
-  const authority = url.match(/^https?:\/\/([^/?#]+)/i)?.[1] || '';
-  if (authority.includes('@')) {
-    throw new ApiClientError('API URL must not include credentials.', { code: 'API_URL_INVALID' });
-  }
-  if (platform !== 'web' && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(url)) {
-    throw new ApiClientError(
-      'Do not use localhost for a physical device. Set EXPO_PUBLIC_API_URL to the computer address reachable by the device.',
-      { code: 'API_URL_INVALID_FOR_DEVICE' },
-    );
-  }
-  const deploymentEnvironment = process.env.EXPO_PUBLIC_APP_ENV;
-  const requiresHttps = process.env.NODE_ENV === 'production'
-    || deploymentEnvironment === 'preview'
-    || deploymentEnvironment === 'production';
-  if (requiresHttps && !/^https:\/\//i.test(url)) {
-    throw new ApiClientError('Preview and production API URLs must use HTTPS. Configure EXPO_PUBLIC_API_URL for this EAS environment.', {
-      code: 'API_URL_MUST_USE_HTTPS',
-    });
-  }
-  url = url.replace(/(?:\/api)+$/i, '').replace(/\/+$/, '');
-  const baseAuthority = url.match(/^https?:\/\/[^/]+/i)?.[0] || '';
-  const path = url.slice(baseAuthority.length).replace(/\/{2,}/g, '/');
-  return `${baseAuthority}${path}`;
-}
-
-function buildRequestUrl(baseUrl, path) {
-  const route = String(path)
-    .replace(/\/{2,}/g, '/')
-    .replace(/^\/+/, '')
-    .replace(/^(?:api\/)+/i, '');
-  return `${baseUrl}/api/${route}`;
-}
+const {
+  ApiClientError,
+  buildApiUrl,
+  fetchWithRetry,
+} = require('./api');
 
 function getAuthCallbackUrl(flow) {
   const callback = new URL(AUTH_CALLBACK_URL);
@@ -70,6 +24,11 @@ function createApiClient({
   supabaseClient: injectedSupabaseClient,
   logger = console,
   googleIdTokenProvider = () => require('../auth/googleSignIn').getGoogleIdToken(),
+  requestTimeoutMs = 60000,
+  networkRetryDelayMs = 5000,
+  maxNetworkRetries = 3,
+  sleep,
+  isOnline,
 } = {}) {
   const runtimePlatform = platform || (typeof document !== 'undefined' ? 'web' : 'native');
   const secure = getAuthStorage({ secureStore, platform: runtimePlatform, webStorage });
@@ -198,28 +157,20 @@ function createApiClient({
   }
 
   async function send(path, { method = 'GET', body, accessToken } = {}) {
-    const baseUrl = normalizeBaseUrl(apiBaseUrl, runtimePlatform);
-    const requestUrl = buildRequestUrl(baseUrl, path);
-    logger.info(`[CustomStudio API] ${method} ${requestUrl}`);
-    let response;
-    try {
-      response = await fetchImpl(requestUrl, {
-        method,
-        credentials: 'include',
-        headers: {
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch (_error) {
-      throw new ApiClientError(
-        'Could not reach the CustomApp API server. Check EXPO_PUBLIC_API_URL, the server status, and browser CORS settings.',
-        { code: 'API_SERVER_UNREACHABLE' },
-      );
-    }
-    logger.info(`[CustomStudio API] HTTP ${response.status} ${method} ${requestUrl}`);
+    const requestUrl = buildApiUrl(apiBaseUrl, path, { platform: runtimePlatform });
+    const response = await fetchWithRetry({
+      url: requestUrl,
+      method,
+      body,
+      accessToken,
+      fetchImpl,
+      logger,
+      timeoutMs: requestTimeoutMs,
+      retries: maxNetworkRetries,
+      retryDelayMs: networkRetryDelayMs,
+      ...(sleep ? { sleep } : {}),
+      ...(typeof isOnline === 'boolean' ? { isOnline } : {}),
+    });
 
     if (response.status === 204) return null;
     let data;
@@ -240,7 +191,7 @@ function createApiClient({
     }
 
     if (!response.ok) {
-      const error = data?.error || {};
+      const error = data?.error || data || {};
       const code = typeof error.code === 'string' && error.code.trim()
         ? error.code
         : 'REQUEST_FAILED';
@@ -292,29 +243,28 @@ function createApiClient({
     }
 
     const requestUrl = `${projectUrl}/functions/v1/stripe-billing/${String(route).replace(/^\/+/, '')}`;
-
-    logger.info(`[CustomStudio Billing] ${method} ${requestUrl}`);
-
     let response;
-
     try {
-      response = await fetchImpl(requestUrl, {
+      response = await fetchWithRetry({
+        url: requestUrl,
         method,
-        headers: {
-          Accept: 'application/json',
-          apikey: publicKey,
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        body,
+        accessToken,
+        headers: { apikey: publicKey },
+        fetchImpl,
+        logger,
+        credentials: 'omit',
+        timeoutMs: requestTimeoutMs,
+        retries: maxNetworkRetries,
+        retryDelayMs: networkRetryDelayMs,
+        ...(sleep ? { sleep } : {}),
+        ...(typeof isOnline === 'boolean' ? { isOnline } : {}),
       });
     } catch (_error) {
       throw new ApiClientError('Could not reach the subscription service. Check your internet connection.', {
         code: 'NETWORK_ERROR',
       });
     }
-
-    logger.info(`[CustomStudio Billing] HTTP ${response.status} ${method}`);
 
     if (response.status === 204) return null;
 
@@ -631,10 +581,10 @@ function createApiClient({
       });
     },
     async getSupportConfig() {
-      return send('/api/support/config');
+      return send('/support/config');
     },
     async sendSupportMessage({ email, message }) {
-      return send('/api/support/messages', {
+      return send('/support/messages', {
         method: 'POST',
         body: { email, message },
       });
@@ -644,6 +594,31 @@ function createApiClient({
         method: 'POST',
         body: request,
       });
+    },
+    async testConnection() {
+      const requestUrl = buildApiUrl(apiBaseUrl, '/health', {
+        apiPrefix: false,
+        platform: runtimePlatform,
+      });
+      const response = await fetchWithRetry({
+        url: requestUrl,
+        fetchImpl,
+        logger,
+        timeoutMs: requestTimeoutMs,
+        retries: maxNetworkRetries,
+        retryDelayMs: networkRetryDelayMs,
+        ...(sleep ? { sleep } : {}),
+        ...(typeof isOnline === 'boolean' ? { isOnline } : {}),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        const error = body?.error || body || {};
+        throw new ApiClientError(
+          error.message || `The API health check failed (HTTP ${response.status}).`,
+          { status: response.status, code: error.code || 'HEALTH_CHECK_FAILED' },
+        );
+      }
+      return response.json();
     },
     async getSubscriptionEntitlements() {
       const data = await billingFunctionRequest('me');
@@ -717,6 +692,7 @@ module.exports = {
   getSupportConfig: () => getDefaultClient().getSupportConfig(),
   sendSupportMessage: (message) => getDefaultClient().sendSupportMessage(message),
   generateAiDesign: (request) => getDefaultClient().generateAiDesign(request),
+  testConnection: () => getDefaultClient().testConnection(),
   getSubscriptionEntitlements: () => getDefaultClient().getSubscriptionEntitlements(),
   reserveDownload: (requestId) => getDefaultClient().reserveDownload(requestId),
   completeDownload: (requestId) => getDefaultClient().completeDownload(requestId),

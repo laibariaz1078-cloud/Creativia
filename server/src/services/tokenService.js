@@ -17,7 +17,7 @@ function getSecret(name) {
 }
 
 function getAccessTokenSecret() {
-  return getSecret('JWT_ACCESS_SECRET');
+  return getSecret(process.env.JWT_ACCESS_SECRET ? 'JWT_ACCESS_SECRET' : 'JWT_SECRET');
 }
 
 function assertTokenConfiguration() {
