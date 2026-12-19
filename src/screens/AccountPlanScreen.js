@@ -105,14 +105,14 @@ export default function AccountPlanScreen({ navigation }) {
     };
   }, [refresh]));
 
-  const clearCache = () => Alert.alert('Clear temporary cache?', 'Temporary Custom Studio files will be removed. Saved designs and exports are kept.', [
+  const clearCache = () => Alert.alert('Clear temporary cache?', 'Temporary Creativia  files will be removed. Saved designs and exports are kept.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Clear cache', style: 'destructive', onPress: async () => {
       try {
         const cacheDir = FileSystem.cacheDirectory + 'customstudio-app/';
         const info = await FileSystem.getInfoAsync(cacheDir);
         if (info.exists) await FileSystem.deleteAsync(cacheDir, { idempotent: true });
-        Alert.alert('Cache cleared', info.exists ? 'Temporary Custom Studio files were removed.' : 'There were no temporary Custom Studio files to remove.');
+        Alert.alert('Cache cleared', info.exists ? 'Temporary Creativia  files were removed.' : 'There were no temporary Creativia  files to remove.');
       } catch (error) {
         Alert.alert('Could not clear cache', error.message || String(error));
       }

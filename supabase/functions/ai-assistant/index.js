@@ -356,7 +356,7 @@ function buildPrompt(
     }`
     : "No element context is selected.";
   return [
-    "You are the design assistant inside Custom Studio.",
+    "You are the design assistant inside Creativia .",
     moduleContext[module],
     `Task: ${task}.`,
     `User request: ${prompt.slice(0, 500)}.`,

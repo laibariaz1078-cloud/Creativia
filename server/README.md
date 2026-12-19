@@ -1,4 +1,4 @@
-# Custom Studio API
+# Creativia  API
 
 This directory contains the legacy Express API for support requests and older MongoDB-backed routes. The current mobile billing and download flows use Supabase Edge Functions; mobile authentication and profiles use Supabase directly. The Express Stripe integration documented below is retained for legacy maintenance and is not the mobile billing path. Guest use and local designs remain available.
 
@@ -68,7 +68,7 @@ In the Stripe Dashboard with **test mode enabled**, create an active recurring U
 For local webhook forwarding, install and authenticate Stripe CLI using Stripe's official instructions, then run:
 
 ```powershell
-stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to https://schedule-throat-motels-eco.trycloudflare.com/api/stripe/webhook
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to https://certificates-shut-import-modification.trycloudflare.com/api/stripe/webhook
 ```
 
 Set `STRIPE_WEBHOOK_SECRET` to the signing secret printed by the currently running CLI listener in the private backend environment, then restart the API so it loads that value. A restarted listener can issue a different secret. In Stripe Dashboard, configure the endpoint `/api/stripe/webhook` (the legacy `/api/subscriptions/webhook` path is also accepted) and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, and `invoice.payment_failed`. Use a separate test-mode webhook signing secret for each endpoint/environment. Do not copy secret values into tickets, source files, mobile configuration, or this documentation. Unsigned requests are rejected.
@@ -110,7 +110,7 @@ The API listens on port `5000` by default, or on Render's `PORT` value, and bind
 In a second PowerShell window:
 
 ```powershell
-Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/health -Method Get
+Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/health -Method Get
 ```
 
 When MongoDB is connected, the endpoint responds with HTTP 200 and JSON similar to:
@@ -199,7 +199,7 @@ Set `EXPO_PUBLIC_API_URL` according to where Expo is running:
 | Runtime | Example |
 |---|---|
 | Android emulator | `http://10.0.2.2:4000` |
-| iOS simulator | `https://schedule-throat-motels-eco.trycloudflare.com` |
+| iOS simulator | `https://certificates-shut-import-modification.trycloudflare.com` |
 | Physical Android or iOS device | `http://<computer-LAN-IP>:4000` (replace the placeholder with the development computer's LAN IP) |
 | Production build | Your deployed API origin using `https://` |
 
@@ -222,7 +222,7 @@ With the server running, test malformed registration data:
 ```powershell
 $body = @{ name = 'A'; email = 'not-an-email'; password = 'short' } | ConvertTo-Json
 try {
-  Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $body
+  Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $body
 } catch {
   $_.Exception.Response.StatusCode
 }
@@ -235,7 +235,7 @@ $name = Read-Host 'Name for test account'
 $email = Read-Host 'Email for test account'
 $password = Read-Host 'Password (at least 8 characters)'
 $registerBody = @{ name = $name; email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
+$session = Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/auth/register -Method Post -ContentType 'application/json' -Body $registerBody -SessionVariable webSession
 $session.user
 ```
 
@@ -243,16 +243,16 @@ Duplicate registration should return HTTP 409. Log in using the same account, th
 
 ```powershell
 $loginBody = @{ email = $email; password = $password } | ConvertTo-Json
-$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/auth/login -Method Post -ContentType 'application/json' -Body $loginBody -WebSession $webSession
 $headers = @{ Authorization = "Bearer $($session.accessToken)" }
-Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/users/me -Headers $headers
+Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/users/me -Headers $headers
 ```
 
 To rotate and revoke the refresh token:
 
 ```powershell
-$session = Invoke-RestMethod -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/refresh -Method Post -WebSession $webSession
-Invoke-WebRequest -Uri https://schedule-throat-motels-eco.trycloudflare.com/api/auth/logout -Method Post -WebSession $webSession
+$session = Invoke-RestMethod -Uri https://certificates-shut-import-modification.trycloudflare.com/api/auth/refresh -Method Post -WebSession $webSession
+Invoke-WebRequest -Uri https://certificates-shut-import-modification.trycloudflare.com/api/auth/logout -Method Post -WebSession $webSession
 ```
 
 For cookie-preserving PowerShell requests, use `-SessionVariable webSession` on the register/login `Invoke-RestMethod` command. The old refresh cookie must no longer work after rotation, and the rotated cookie must no longer work after logout. Login with an incorrect password should return HTTP 401. The `/api/users/me` route only operates on the identity in the validated access token and has no user-ID parameter; arbitrary `/api/users/:id` profile access is not exposed.

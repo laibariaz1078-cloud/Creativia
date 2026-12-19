@@ -77,7 +77,7 @@ function createSupportEmailService({
     return sendMail({
       to: config.supportEmail,
       replyTo: email,
-      subject: 'Custom Studio support request',
+      subject: 'Creativia  support request',
       text: `Reply address: ${email}\n\n${message}`,
     });
   }
@@ -88,7 +88,7 @@ function createSupportEmailService({
     }
     return sendMail({
       to: email,
-      subject: 'Your Custom Studio password reset code',
+      subject: 'Your Creativia  password reset code',
       text: `Your password reset code is ${code}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
       failureCode: 'PASSWORD_RESET_EMAIL_FAILED',
       failureMessage: 'Unable to send a verification code. Please try again later.',

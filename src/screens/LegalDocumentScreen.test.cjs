@@ -110,7 +110,7 @@ test('Privacy Policy toggles between compact summary and complete policy', () =>
   let tree = harness.render('PrivacyPolicy');
   let content = textContent(tree);
   assert.match(content, /Privacy Policy/);
-  assert.match(content, /Custom Studio/);
+  assert.match(content, /Creativia /);
   assert.match(content, /2026-11-06/);
   assert.match(content, /Privacy at a glance/);
   assert.doesNotMatch(content, /Complete original policy paragraph/);

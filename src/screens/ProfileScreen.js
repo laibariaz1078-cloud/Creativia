@@ -258,7 +258,7 @@ export default function ProfileScreen({ navigation }) {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 24 }}>
       <Text style={{ color: C.muted, marginBottom: 18 }}> Your profile is stored locally for Autofill. When signed in, your account name and contact details are stored in the server.</Text>
         <View style={{ padding: 15, marginBottom: 8, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' }}>
-          <Text style={{ color: C.text, fontSize: 16, fontWeight: '700' }}>Custom Studio account</Text>
+          <Text style={{ color: C.text, fontSize: 16, fontWeight: '700' }}>Creativia  account</Text>
           {accountBusy ? (
             <Text accessibilityRole="text" style={{ color: C.muted, marginTop: 7 }}>Checking sign-in status…</Text>
           ) : account ? (

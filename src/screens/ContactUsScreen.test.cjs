@@ -20,7 +20,7 @@ test('Contact Us is a single screen route with only the email and message fields
 test('Contact Us opens a prefilled email draft without a backend request', () => {
   assert.match(screen, /Linking\.canOpenURL\(mailtoUrl\)/);
   assert.match(screen, /Linking\.openURL\(mailtoUrl\)/);
-  assert.match(screen, /encodeURIComponent\('Custom Studio Support'\)/);
+  assert.match(screen, /encodeURIComponent\('Creativia  Support'\)/);
   assert.match(screen, /Reply to: \$\{cleanEmail\}/);
   assert.match(screen, /No email app found on this device/);
   assert.match(screen, /Opening your email app/);

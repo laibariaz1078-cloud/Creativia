@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Custom Studio",
+    "name": "Creativia ",
     "slug": "Custom-studio",
     "version": "1.0.0",
     "scheme": "customstudio",
@@ -32,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Custom Studio to access your photos to add them to designs.",
+          "photosPermission": "Allow Creativia  to access your photos to add them to designs.",
           "microphonePermission": false
         }
       ],
